@@ -1,0 +1,50 @@
+# dependencies / build
+/node_modules
+/.next
+/out
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+service-account*.json
+project-*.json
+client_secret*.json
+/secrets
+
+# local-only files
+/data
+/tmp
+*.log
+
+# the manager's workbook is data, not source
+*.xlsx
+
+# internal notes / rules
+/docs/CLAUDE.md
+/docs/HANDOFF-*.md
+/docs/AUDIT-*.md
+.claude/settings.local.json
+.vercel
+
+# editor/agent tooling
+/.claude/
+/docs/Rule Project*.md
+
+# SEMUA dokumen .md bersifat rahasia (rule, panduan, handoff, audit): hanya README.md yang boleh ke GitHub
+*.md
+!/README.md
+
+# seluruh isi folder docs (rule, panduan, pin-awal.txt, dll.) rahasia: tidak boleh ke GitHub
+/docs/
+pin-awal*.txt
+
+# file JSON tidak boleh ke GitHub, kecuali konfigurasi standar proyek
+*.json
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/vercel.json

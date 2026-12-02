@@ -1,0 +1,98 @@
+import "server-only";
+
+import { randomBytes } from "node:crypto";
+import { cache } from "react";
+import type { SessionUser, Todo, TodoStatus } from "@/domain/types";
+import type { TodoInput } from "@/domain/validate";
+import { getTransport } from "@/sheets";
+import { TAB } from "@/sheets/config";
+import type { CellValue, ReadOptions } from "@/sheets/transport";
+import { logAction, stamp } from "./log";
+
+const RANGE = `'${TAB.todo}'!A2:H`;
+const STATUSES: readonly TodoStatus[] = ["Belum", "Berjalan", "Selesai", "Batal"];
+
+const text = (v: CellValue | undefined): string => (v === undefined ? "" : String(v).trim());
+
+interface Positioned {
+  todo: Todo;
+  row: number;
+}
+
+async function load(options?: ReadOptions): Promise<Positioned[]> {
+  const rows = await getTransport().readRange(RANGE, options);
+  const out: Positioned[] = [];
+  rows.forEach((cells, index) => {
+    const id = text(cells[0]);
+    if (!id) return;
+    const status = text(cells[5]) as TodoStatus;
+    out.push({
+      row: index + 2,
+      todo: {
+        id,
+        date: text(cells[1]),
+        name: text(cells[2]),
+        activity: text(cells[3]),
+        description: text(cells[4]),
+        status: STATUSES.includes(status) ? status : "Belum",
+        entryId: text(cells[6]),
+        createdAt: text(cells[7]),
+      },
+    });
+  });
+  return out;
+}
+
+export const readTodos = cache(async (): Promise<Todo[]> => (await load({ cacheMs: 10_000 })).map((p) => p.todo));
+
+const newId = (): string => `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
+
+export async function createTodo(
+  user: SessionUser,
+  input: TodoInput,
+): Promise<{ ok: true; id: string }> {
+  const id = newId();
+  await getTransport().appendRows(TAB.todo, [
+    [id, input.date, user.name, input.activity, input.description, "Belum", "", stamp()],
+  ]);
+  await logAction(user.name, "Rencana", id, `${input.date} ${input.activity} — ${input.description}`);
+  return { ok: true, id };
+}
+
+async function setStatus(row: number, status: TodoStatus, entryId: string): Promise<void> {
+  await getTransport().writeRanges([
+    { range: `'${TAB.todo}'!F${row}:G${row}`, values: [[status, entryId]] },
+  ]);
+}
+
+export async function cancelTodo(
+  user: SessionUser,
+  id: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const found = (await load()).find((p) => p.todo.id === id);
+  if (!found) return { ok: false, error: "Rencana tidak ditemukan." };
+  if (found.todo.name !== user.name) return { ok: false, error: "Anda hanya bisa membatalkan rencana sendiri." };
+  if (found.todo.status === "Berjalan") return { ok: false, error: "Rencana ini sedang dikerjakan." };
+  await setStatus(found.row, "Batal", found.todo.entryId);
+  await logAction(user.name, "Batal rencana", id, found.todo.description);
+  return { ok: true };
+}
+
+/** Called under the entries write lock when Mulai is pressed on a planned item. */
+export async function markTodoRunning(todoId: string, owner: string, entryId: string): Promise<void> {
+  const found = (await load()).find((p) => p.todo.id === todoId && p.todo.name === owner);
+  if (found && (found.todo.status === "Belum" || found.todo.status === "Berjalan")) {
+    await setStatus(found.row, "Berjalan", entryId);
+  }
+}
+
+export async function markTodoDone(entryId: string): Promise<void> {
+  const found = (await load()).find((p) => p.todo.entryId === entryId);
+  if (found) await setStatus(found.row, "Selesai", entryId);
+}
+
+/** Work paused or its entry removed: the plan goes back on the list so it can be restarted. */
+export async function markTodoOpen(entryId: string): Promise<void> {
+  const found = (await load()).find((p) => p.todo.entryId === entryId);
+  if (found && found.todo.status !== "Batal") await setStatus(found.row, "Belum", "");
+}

@@ -1,0 +1,119 @@
+import "server-only";
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { hashPin } from "@/lib/pin";
+import { googleCredentials, TAB } from "./config";
+import { CachingTransport } from "./caching-transport";
+import { GoogleSheetsTransport } from "./google-transport";
+import { MemorySheetsTransport } from "./memory-transport";
+import type { CellValue, SheetsTransport } from "./transport";
+
+export type TransportKind = "google" | "memory";
+
+export function transportKind(): TransportKind {
+  const configured = process.env.SHEETS_TRANSPORT?.trim().toLowerCase();
+  if (configured === "memory") return "memory";
+  if (configured === "google") return "google";
+  return process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL ? "google" : "memory";
+}
+
+export const isMemoryTransport = (): boolean => transportKind() === "memory";
+
+/** The PIN every seeded account has in offline mode. Never used against the real sheet. */
+export const OFFLINE_DEMO_PIN = "246810";
+
+export const INPUT_HEADER: string[] = [
+  "Tanggal", "Nama", "Kegiatan (pilih dari daftar)", "Uraian pekerjaan / output",
+  "Jam mulai", "Jam selesai", "Durasi (jam)", "Status", "Link evidence",
+  "Catatan / kendala", "Jabatan", "Kode", "Kelompok", "Jenis", "Bulan",
+  // Added by this app, right of the manager's columns:
+  "ID Entri", "Mulai tercatat (server)", "Selesai tercatat (server)",
+  "Terakhir diubah", "Alasan koreksi", "Sumber",
+];
+export const TODO_HEADER = [
+  "ID", "Tanggal", "Nama", "Kegiatan", "Uraian", "Status", "ID Entri", "Dibuat",
+];
+export const AKUN_HEADER = [
+  "Nama", "Peran", "PIN (hash)", "Wajib ganti PIN", "Gagal berturut-turut",
+  "Terkunci hingga (epoch ms)", "Login terakhir", "Aktif",
+];
+export const LOG_HEADER = ["Waktu (WIB)", "Pengguna", "Aksi", "Objek", "Detail"];
+
+interface MasterFixture {
+  pegawai: (string | number)[][];
+  kegiatan: (string | number)[][];
+  kelompok: string[];
+  libur: (string | number)[][];
+  abk: Record<string, number>;
+}
+
+/** Data contoh mode offline. File JSON-nya hanya ada di lokal (tidak ikut GitHub); dibaca saat dibutuhkan saja. */
+function loadFixture(): MasterFixture {
+  try {
+    return JSON.parse(readFileSync(join(process.cwd(), "src", "fixtures", "master-fixture.json"), "utf-8")) as MasterFixture;
+  } catch {
+    throw new Error("Mode offline butuh src/fixtures/master-fixture.json (hanya lokal). Buat dengan scripts/export-fixture.py.");
+  }
+}
+
+function offlineSheet(): Record<string, CellValue[][]> {
+  const m = loadFixture();
+  const blank = (n: number): CellValue[][] => Array.from({ length: n }, () => []);
+  const pegawai: CellValue[][] = [
+    ["DAFTAR PEGAWAI OCS"], [""], [""],
+    ["No", "Nama", "Jabatan", "Jam efektif per hari"],
+    ...m.pegawai.map((p, i) => [i + 1, p[0]!, p[1]!, p[2]!] as CellValue[]),
+  ];
+  const kegiatan: CellValue[][] = [
+    ["DAFTAR PILIHAN KEGIATAN"], [""], [""],
+    ["Pilihan kegiatan", "Kode", "Kelompok", "Uraian kegiatan", "Frekuensi", "", "Daftar kelompok"],
+    ...m.kegiatan.map((k, i) => [...(k as CellValue[]), "", m.kelompok[i] ?? ""]),
+  ];
+  const libur: CellValue[][] = [
+    ["LIBUR NASIONAL & CUTI BERSAMA"], [""], [""],
+    ["Tanggal", "Keterangan", "Jenis", "Hari"],
+    ...m.libur.map((l) => [l[0]!, l[1]!, l[2]!] as CellValue[]),
+  ];
+  const laporan: CellValue[][] = [...blank(28)];
+  Object.entries(m.abk).forEach(([group, hours], i) => {
+    laporan[28 + i] = ["", group, "", "", "", hours as CellValue];
+  });
+  const roles = ["Division Head", "Admin Analyst", "Analyst"];
+  const akun: CellValue[][] = [
+    AKUN_HEADER,
+    ...m.pegawai
+      .filter((p) => p[0])
+      .map((p, i) => [p[0]!, roles[i] ?? "Analyst", hashPin(OFFLINE_DEMO_PIN), "TIDAK", 0, 0, "", "YA"] as CellValue[]),
+  ];
+  return {
+    [TAB.input]: [[], [], [], INPUT_HEADER],
+    [TAB.pegawai]: pegawai,
+    [TAB.kegiatan]: kegiatan,
+    [TAB.libur]: libur,
+    [TAB.laporan]: laporan,
+    [TAB.todo]: [TODO_HEADER],
+    [TAB.akun]: akun,
+    [TAB.log]: [LOG_HEADER],
+  };
+}
+
+// Held on globalThis so the offline fake survives dev-server hot reloads.
+const store = globalThis as typeof globalThis & { __tsTransport?: SheetsTransport };
+
+function build(): SheetsTransport {
+  if (transportKind() === "memory") {
+    if (process.env.VERCEL) {
+      throw new Error(
+        "SHEETS_TRANSPORT=memory tidak boleh dipakai di Vercel: semua akun offline memakai PIN demo.",
+      );
+    }
+    return new MemorySheetsTransport(offlineSheet());
+  }
+  return new CachingTransport(new GoogleSheetsTransport(googleCredentials()));
+}
+
+export function getTransport(): SheetsTransport {
+  store.__tsTransport ??= build();
+  return store.__tsTransport;
+}

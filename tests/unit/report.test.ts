@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { dailyGrid, holidaySet, monthReport, networkDays, yearGrid } from "../../src/domain/report";
+import type { EntryView, Holiday, Person } from "../../src/domain/types";
+
+const people: Person[] = [
+  { name: "Agatha", jabatan: "Customer Service Division Head (OCS)", hoursPerDay: 6, role: "head", active: true, hasPin: true, mustChangePin: false, row: 5 },
+  { name: "Meliza", jabatan: "Customer Service Analyst", hoursPerDay: 6, role: "admin", active: true, hasPin: true, mustChangePin: false, row: 6 },
+];
+const holidays: Holiday[] = [
+  { date: "2027-01-01", name: "Tahun Baru", kind: "Libur nasional", row: 5 },
+  { date: "2027-01-05", name: "Isra Mikraj", kind: "Libur nasional", row: 6 },
+];
+
+let n = 0;
+function entry(over: Partial<EntryView>): EntryView {
+  return {
+    id: `e${n++}`, row: 5, date: "2027-01-04", name: "Meliza", activity: "A", description: "d",
+    startSecs: 8 * 3600, endSecs: 10 * 3600, hours: 2, status: "Selesai", links: [], note: "",
+    startedAt: null, endedAt: null, updatedAt: "", correctionReason: "", source: "timer",
+    jabatan: "Customer Service Analyst", code: "K01", group: "1. Pengelolaan keluhan & VoC (rutin)",
+    kind: "Rencana kerja", running: false, ...over,
+  };
+}
+
+test("Jan 2027 has 19 working days with the two holidays removed (matches the workbook)", () => {
+  assert.equal(networkDays("2027-01-01", "2027-01-31", holidaySet(holidays)), 19);
+  // Whole of 2027: the workbook's own "Hari kerja efektif 2027" cell is computed from its full holiday list.
+  assert.equal(networkDays("2027-01-01", "2027-01-31", new Set()), 21);
+});
+
+test("monthly report: hours, leave, planned vs ad hoc, FTE", () => {
+  const entries = [
+    entry({ hours: 5, endSecs: 13 * 3600 }),
+    entry({ date: "2027-01-06", hours: 1, group: "9. Di luar rencana kerja", kind: "Di luar rencana" }),
+    entry({ date: "2027-01-07", hours: 6, group: "0. Tidak bekerja", kind: "Tidak bekerja" }),
+    entry({ date: "2027-01-08", name: "Agatha", jabatan: "Customer Service Division Head (OCS)", hours: 3, status: "Tertunda" }),
+    entry({ date: "2027-02-01", hours: 9 }), // another month
+  ];
+  const r = monthReport(entries, people, holidaySet(holidays), { "1. Pengelolaan keluhan & VoC (rutin)": 4 }, ["1. Pengelolaan keluhan & VoC (rutin)", "9. Di luar rencana kerja", "0. Tidak bekerja"], "2027-01");
+  const meliza = r.people.find((p) => p.name === "Meliza")!;
+  assert.equal(meliza.recorded, 6);          // leave excluded
+  assert.equal(meliza.effective, 19 * 6 - 6); // leave reduces the month's capacity
+  assert.equal(meliza.planned, 5);
+  assert.equal(meliza.adhoc, 1);
+  assert.equal(r.total.recorded, 9);
+  assert.equal(r.delayedCount, 1);
+  assert.equal(r.analystHours, 6);
+  assert.equal(r.analystFte, 6 / (19 * 6));
+  const group1 = r.groups.find((g) => g.group.startsWith("1."))!;
+  assert.deepEqual([group1.head, group1.analyst, group1.abk, group1.gap], [3, 5, 4, 1]);
+  assert.equal(r.groups.some((g) => g.group.startsWith("0.")), false);
+});
+
+test("a running entry (no end yet) is not counted", () => {
+  const r = monthReport([entry({ hours: null, endSecs: null, status: "Proses", running: true })], people, new Set(), {}, [], "2027-01");
+  assert.equal(r.total.recorded, 0);
+});
+
+test("daily grid flags missing workdays, short days and treats leave as filled", () => {
+  const entries = [
+    entry({ date: "2027-01-04", hours: 6 }),
+    entry({ date: "2027-01-06", hours: 2 }),
+    entry({ date: "2027-01-07", hours: 6, group: "0. Tidak bekerja", kind: "Tidak bekerja" }),
+  ];
+  const { days } = dailyGrid(entries, [people[1]!], holidays, "2027-01", "2027-01-08");
+  const day = (d: string) => days.find((x) => x.date === d)!;
+  assert.deepEqual(day("2027-01-04").missing, []);
+  assert.deepEqual(day("2027-01-05").missing, []);          // holiday
+  assert.deepEqual(day("2027-01-06").short, ["Meliza"]);
+  assert.deepEqual(day("2027-01-07").missing, []);          // leave counts as filled
+  assert.deepEqual(day("2027-01-08").missing, ["Meliza"]);  // past workday, nothing
+  assert.deepEqual(day("2027-01-11").missing, []);          // future
+  assert.equal(day("2027-01-02").isWorkday, false);         // Saturday
+});
+
+test("yearly grid averages only months with data", () => {
+  const rows = yearGrid([entry({ hours: 10 }), entry({ date: "2027-03-02", hours: 20 })], [people[1]!], 2027);
+  assert.equal(rows[0]!.total, 30);
+  assert.equal(rows[0]!.average, 15);
+  assert.equal(rows[0]!.months[0], 10);
+});

@@ -1,0 +1,30 @@
+{
+  "name": "timesheet-ocs-division",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "node node_modules/next/dist/bin/next dev",
+    "build": "node node_modules/next/dist/bin/next build",
+    "start": "node node_modules/next/dist/bin/next start",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
+    "test": "node node_modules/tsx/dist/cli.mjs --test tests/unit/report.test.ts tests/unit/time.test.ts tests/unit/validate.test.ts tests/unit/evidence.test.ts tests/unit/caching-transport.test.ts",
+    "setup-sheet": "node node_modules/tsx/dist/cli.mjs scripts/setup-sheet.ts",
+    "authorize-drive": "node node_modules/tsx/dist/cli.mjs scripts/authorize-drive.ts",
+    "export-fixture": "python scripts/export-fixture.py"
+  },
+  "dependencies": {
+    "@googleapis/drive": "25.0.0",
+    "@googleapis/sheets": "17.0.0",
+    "next": "15.5.29",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "@types/react": "19.1.9",
+    "@types/react-dom": "19.1.7",
+    "tsx": "4.20.3",
+    "typescript": "5.9.2"
+  }
+}

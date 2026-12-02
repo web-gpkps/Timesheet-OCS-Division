@@ -1,0 +1,495 @@
+import "server-only";
+
+import { randomBytes } from "node:crypto";
+import { cache } from "react";
+import { canEditEntryOf, isAdmin } from "@/domain/access";
+import { splitLinks, viewOnlyLink, safeUrl } from "@/domain/evidence-file";
+import type {
+  Activity,
+  Entry,
+  EntryKind,
+  EntrySource,
+  EntryStatus,
+  EntryView,
+  Person,
+  SessionUser,
+} from "@/domain/types";
+import { ENTRY_STATUSES } from "@/domain/types";
+import {
+  intervalsOverlap,
+  type EntryInput,
+  type FinishInput,
+  type StartInput,
+} from "@/domain/validate";
+import {
+  dateToSerial,
+  durationHours,
+  fractionToSecs,
+  jakartaNow,
+  parseClock,
+  secsToFraction,
+  serialToDate,
+} from "@/lib/time";
+import { getTransport } from "@/sheets";
+import { INPUT_FIRST_ROW, INPUT_LAST_ROW, TAB } from "@/sheets/config";
+import type { CellValue, RangeUpdate } from "@/sheets/transport";
+import { logAction, stamp } from "./log";
+import { readMaster } from "./master";
+import { markTodoRunning, markTodoDone, markTodoOpen } from "./todos";
+
+export type Result<T = void> =
+  | { ok: true; value: T }
+  | { ok: false; errors: Record<string, string> };
+
+const fail = (message: string, field = "form"): { ok: false; errors: Record<string, string> } => ({
+  ok: false,
+  errors: { [field]: message },
+});
+
+const DATA_RANGE = `'${TAB.input}'!A${INPUT_FIRST_ROW}:U${INPUT_LAST_ROW}`;
+
+const text = (v: CellValue | undefined): string => (v === undefined ? "" : String(v).trim());
+
+function parseDate(v: CellValue | undefined): string {
+  if (typeof v === "number") return serialToDate(v);
+  const s = text(v);
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s);
+  if (m) return `${m[3]}-${m[2]!.padStart(2, "0")}-${m[1]!.padStart(2, "0")}`;
+  return "";
+}
+
+function parseTime(v: CellValue | undefined): number | null {
+  if (typeof v === "number") return fractionToSecs(v);
+  const s = text(v);
+  return s ? parseClock(s) : null;
+}
+
+function fnv(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/** Rows typed straight into the sheet have no ID yet; derive a stable one from their content. */
+function legacyId(row: number, cells: CellValue[]): string {
+  return `x${row}-${fnv([0, 1, 2, 4].map((i) => text(cells[i])).join("|"))}`;
+}
+
+function toEntry(cells: CellValue[], row: number): Entry | null {
+  const date = parseDate(cells[0]);
+  const name = text(cells[1]);
+  const activity = text(cells[2]);
+  const description = text(cells[3]);
+  const id = text(cells[15]);
+  if (!date && !name && !activity && !description && !id) return null;
+
+  const startSecs = parseTime(cells[4]);
+  const endSecs = parseTime(cells[5]);
+  const rawStatus = text(cells[7]);
+  const status: EntryStatus = (ENTRY_STATUSES as readonly string[]).includes(rawStatus)
+    ? (rawStatus as EntryStatus)
+    : endSecs === null
+      ? "Proses"
+      : "Selesai";
+  const startedAt = Date.parse(text(cells[16]));
+  const endedAt = Date.parse(text(cells[17]));
+  const source = text(cells[20]);
+
+  return {
+    id: id || legacyId(row, cells),
+    row,
+    date,
+    name,
+    activity,
+    description,
+    startSecs,
+    endSecs,
+    hours: startSecs !== null && endSecs !== null ? durationHours(startSecs, endSecs) : null,
+    status,
+    links: splitLinks(text(cells[8])),
+    note: text(cells[9]),
+    startedAt: Number.isFinite(startedAt) ? startedAt : null,
+    endedAt: Number.isFinite(endedAt) ? endedAt : null,
+    updatedAt: text(cells[18]),
+    correctionReason: text(cells[19]),
+    source: (["timer", "manual", "koreksi"].includes(source) ? source : "sheet") as EntrySource,
+  };
+}
+
+/** Jeda baca halaman: pindah menu tidak ke Google tiap klik; tulisan lewat aplikasi langsung membuangnya. */
+export const PAGE_READ_CACHE_MS = 10_000;
+
+async function readAll(): Promise<Entry[]> {
+  const rows = await getTransport().readRange(DATA_RANGE, { cacheMs: PAGE_READ_CACHE_MS });
+  const out: Entry[] = [];
+  rows.forEach((cells, index) => {
+    const entry = toEntry(cells, INPUT_FIRST_ROW + index);
+    if (entry) out.push(entry);
+  });
+  return out;
+}
+
+/** Untuk tampilan halaman: memakai cache pendek (lihat PAGE_READ_CACHE_MS). Keputusan menulis selalu baca segar lewat `loadRows`. */
+export const readEntries = cache(readAll);
+
+export function kindOf(group: string): EntryKind {
+  if (group.startsWith("9")) return "Di luar rencana";
+  if (group.startsWith("0")) return "Tidak bekerja";
+  return "Rencana kerja";
+}
+
+/** Joins an entry with what the sheet's formulas derive (jabatan, kode, kelompok, jenis). */
+export function toViews(
+  entries: readonly Entry[],
+  people: readonly Person[],
+  activities: readonly Activity[],
+): EntryView[] {
+  const byName = new Map(people.map((p) => [p.name, p]));
+  const byActivity = new Map(activities.map((a) => [a.name, a]));
+  return entries.map((e) => {
+    const activity = byActivity.get(e.activity);
+    const group = activity?.group ?? "";
+    return {
+      ...e,
+      jabatan: byName.get(e.name)?.jabatan ?? "",
+      code: activity?.code ?? "",
+      group,
+      kind: kindOf(group),
+      running: e.startSecs !== null && e.endSecs === null && e.status === "Proses",
+    };
+  });
+}
+
+// ── Writes ────────────────────────────────────────────────────────────────────
+
+/**
+ * Every write re-reads the sheet and finds its target by ID, never by remembered row
+ * number, so a save lands on the right row even if someone sorted or edited the sheet in
+ * between. Serialising the read-modify-write pairs narrows the race between two requests
+ * on one server instance; across instances it is not a lock.
+ */
+let chain: Promise<unknown> = Promise.resolve();
+function serialized<T>(work: () => Promise<T>): Promise<T> {
+  const next = chain.then(work, work);
+  chain = next.catch(() => undefined);
+  return next;
+}
+
+const newId = (): string => `e${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
+const isoUtc = (epoch: number | null): string => (epoch === null ? "" : new Date(epoch).toISOString());
+
+/** Writes only the cells the app owns — never the formula columns G and K–O. */
+function entryUpdates(e: Entry, row: number): RangeUpdate[] {
+  const range = (a: string, b: string) => `'${TAB.input}'!${a}${row}:${b}${row}`;
+  return [
+    {
+      range: range("A", "F"),
+      values: [[
+        dateToSerial(e.date),
+        e.name,
+        e.activity,
+        e.description,
+        e.startSecs === null ? "" : secsToFraction(e.startSecs),
+        e.endSecs === null ? "" : secsToFraction(e.endSecs),
+      ]],
+    },
+    { range: range("H", "J"), values: [[e.status, e.links.join("\n"), e.note]] },
+    {
+      range: range("P", "U"),
+      values: [[
+        e.id,
+        isoUtc(e.startedAt),
+        isoUtc(e.endedAt),
+        e.updatedAt,
+        e.correctionReason,
+        e.source === "sheet" ? "manual" : e.source,
+      ]],
+    },
+  ];
+}
+
+function firstFreeRow(rows: CellValue[][]): number | null {
+  for (let i = 0; i < INPUT_LAST_ROW - INPUT_FIRST_ROW + 1; i++) {
+    const cells = rows[i];
+    const empty = !cells || [0, 1, 2, 3, 4, 5, 15].every((c) => text(cells[c]) === "");
+    if (empty) return INPUT_FIRST_ROW + i;
+  }
+  return null;
+}
+
+async function loadRows(): Promise<{ rows: CellValue[][]; entries: Entry[] }> {
+  const rows = await getTransport().readRange(DATA_RANGE);
+  const entries: Entry[] = [];
+  rows.forEach((cells, index) => {
+    const e = toEntry(cells, INPUT_FIRST_ROW + index);
+    if (e) entries.push(e);
+  });
+  return { rows, entries };
+}
+
+function findById(entries: Entry[], id: string): Entry | undefined {
+  return entries.find((e) => e.id === id);
+}
+
+function overlapping(entries: Entry[], candidate: {
+  id?: string; name: string; date: string; start: number; end: number | null;
+}, nowSecs: number): Entry | undefined {
+  // A running entry occupies the clock up to "now" (or to the end of its day).
+  const cEnd = candidate.end ?? Math.max(candidate.start + 1, nowSecs);
+  return entries.find((e) => {
+    if (e.id === candidate.id || e.name !== candidate.name || e.date !== candidate.date) return false;
+    if (e.startSecs === null) return false;
+    const eEnd = e.endSecs ?? Math.max(e.startSecs + 1, nowSecs);
+    if (e.endSecs !== null && e.endSecs < e.startSecs) return false; // overnight: not compared
+    return intervalsOverlap(candidate.start, cEnd, e.startSecs, eEnd);
+  });
+}
+
+const clockLabel = (secs: number): string =>
+  `${String(Math.floor(secs / 3600)).padStart(2, "0")}:${String(Math.floor((secs % 3600) / 60)).padStart(2, "0")}`;
+
+/** Klik Mulai: the server stamps the clock, so the start time cannot be typed in. */
+export function startEntry(user: SessionUser, input: StartInput): Promise<Result<string>> {
+  return serialized(async () => {
+    const { rows, entries } = await loadRows();
+    const running = entries.find(
+      (e) => e.name === user.name && e.startSecs !== null && e.endSecs === null && e.status === "Proses",
+    );
+    if (running) {
+      return fail(
+        `Masih ada pekerjaan berjalan: “${running.activity}”. Selesaikan dulu sebelum memulai yang baru.`,
+      );
+    }
+    const row = firstFreeRow(rows);
+    if (row === null) return fail("Lembar Input Harian penuh (3.000 baris). Hubungi admin.");
+
+    const now = jakartaNow();
+    const clash = overlapping(entries, {
+      name: user.name, date: now.date, start: now.secs, end: null,
+    }, now.secs);
+    if (clash) {
+      return fail(
+        `Waktu sekarang bertabrakan dengan “${clash.activity}” (${clockLabel(clash.startSecs!)}–${clash.endSecs === null ? "berjalan" : clockLabel(clash.endSecs)}).`,
+      );
+    }
+
+    const entry: Entry = {
+      id: newId(),
+      row,
+      date: now.date,
+      name: user.name,
+      activity: input.activity,
+      description: input.description,
+      startSecs: now.secs,
+      endSecs: null,
+      hours: null,
+      status: "Proses",
+      links: [],
+      note: "",
+      startedAt: now.epoch,
+      endedAt: null,
+      updatedAt: stamp(now.epoch),
+      correctionReason: "",
+      source: "timer",
+    };
+    await getTransport().writeRanges(entryUpdates(entry, row));
+    if (input.todoId) await markTodoRunning(input.todoId, user.name, entry.id);
+    await logAction(user.name, "Mulai", entry.id, `${input.activity} — ${input.description}`);
+    return { ok: true, value: entry.id };
+  });
+}
+
+/** Klik Selesai: end time and duration come from the server clock. */
+export function finishEntry(user: SessionUser, id: string, input: FinishInput): Promise<Result> {
+  return serialized(async () => {
+    const { entries } = await loadRows();
+    const entry = findById(entries, id);
+    if (!entry) return fail("Pekerjaan tidak ditemukan.");
+    if (entry.name !== user.name) return fail("Anda hanya bisa menyelesaikan pekerjaan Anda sendiri.");
+    if (entry.endSecs !== null || entry.startSecs === null) return fail("Pekerjaan ini sudah selesai.");
+
+    const now = jakartaNow();
+    // Started yesterday and forgotten: the clock has wrapped past midnight, so the
+    // measured time would be wrong. Make the person state the real end time instead.
+    if (entry.date !== now.date) {
+      return fail(
+        "Pekerjaan ini dimulai di hari sebelumnya. Gunakan Koreksi untuk mengisi jam selesai yang sebenarnya.",
+      );
+    }
+    const updated: Entry = {
+      ...entry,
+      description: input.description ?? entry.description,
+      endSecs: now.secs,
+      hours: durationHours(entry.startSecs, now.secs),
+      status: input.status,
+      note: input.note,
+      endedAt: now.epoch,
+      updatedAt: stamp(now.epoch),
+    };
+    await getTransport().writeRanges(entryUpdates({ ...updated, id: entry.id }, entry.row));
+    if (input.status === "Selesai") await markTodoDone(entry.id);
+    else await markTodoOpen(entry.id);
+    await logAction(user.name, "Selesai", entry.id, `${updated.hours} jam, ${input.status}`);
+    return { ok: true, value: undefined };
+  });
+}
+
+/**
+ * Entry made after the fact (forgot to press Mulai) or a correction of an existing one.
+ * Always carries a reason; the reason, source and time of change stay on the row.
+ */
+export function createManualEntry(user: SessionUser, input: EntryInput): Promise<Result<string>> {
+  return serialized(async () => {
+    const owner = isAdmin(user.role) && input.name ? input.name : user.name;
+    const { rows, entries } = await loadRows();
+    const master = await readMaster();
+    if (!master.people.some((p) => p.name === owner)) return fail("Pegawai tidak dikenal.", "name");
+
+    const now = jakartaNow();
+    if (input.date === now.date && input.end !== null && input.end > now.secs) {
+      return fail("Jam selesai belum terjadi. Isi jam yang sudah lewat.", "end");
+    }
+    const clash = overlapping(entries, {
+      name: owner, date: input.date, start: input.start, end: input.end,
+    }, now.secs);
+    if (clash) {
+      return fail(
+        `Bertabrakan dengan “${clash.activity}” (${clockLabel(clash.startSecs!)}–${clash.endSecs === null ? "berjalan" : clockLabel(clash.endSecs)}). Satu orang tidak bisa mengerjakan dua hal di jam yang sama.`,
+        "start",
+      );
+    }
+    if (input.end === null) {
+      const stillRunning = entries.find(
+        (e) => e.name === owner && e.startSecs !== null && e.endSecs === null && e.status === "Proses",
+      );
+      if (stillRunning) return fail("Sudah ada pekerjaan berjalan.", "status");
+    }
+    const row = firstFreeRow(rows);
+    if (row === null) return fail("Lembar Input Harian penuh (3.000 baris). Hubungi admin.");
+
+    const entry: Entry = {
+      id: newId(),
+      row,
+      date: input.date,
+      name: owner,
+      activity: input.activity,
+      description: input.description,
+      startSecs: input.start,
+      endSecs: input.end,
+      hours: input.end === null ? null : durationHours(input.start, input.end),
+      status: input.status,
+      links: [],
+      note: input.note,
+      startedAt: null,
+      endedAt: null,
+      updatedAt: stamp(),
+      correctionReason: input.reason,
+      source: "manual",
+    };
+    await getTransport().writeRanges(entryUpdates(entry, row));
+    await logAction(user.name, "Isi manual", entry.id, `${owner} ${input.date} ${input.activity}: ${input.reason}`);
+    return { ok: true, value: entry.id };
+  });
+}
+
+export function updateEntry(user: SessionUser, id: string, input: EntryInput): Promise<Result> {
+  return serialized(async () => {
+    const { entries } = await loadRows();
+    const entry = findById(entries, id);
+    if (!entry) return fail("Pekerjaan tidak ditemukan.");
+    if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh mengubah pekerjaan orang lain.");
+
+    const now = jakartaNow();
+    if (input.date === now.date && input.end !== null && input.end > now.secs) {
+      return fail("Jam selesai belum terjadi. Isi jam yang sudah lewat.", "end");
+    }
+    const clash = overlapping(entries, {
+      id: entry.id, name: entry.name, date: input.date, start: input.start, end: input.end,
+    }, now.secs);
+    if (clash) {
+      return fail(
+        `Bertabrakan dengan “${clash.activity}” (${clockLabel(clash.startSecs!)}–${clash.endSecs === null ? "berjalan" : clockLabel(clash.endSecs)}).`,
+        "start",
+      );
+    }
+    const before = `${entry.date} ${entry.startSecs === null ? "?" : clockLabel(entry.startSecs)}–${entry.endSecs === null ? "…" : clockLabel(entry.endSecs)} ${entry.status} “${entry.activity}” “${entry.description}”`;
+    const updated: Entry = {
+      ...entry,
+      date: input.date,
+      activity: input.activity,
+      description: input.description,
+      startSecs: input.start,
+      endSecs: input.end,
+      hours: input.end === null ? null : durationHours(input.start, input.end),
+      status: input.status,
+      note: input.note,
+      updatedAt: stamp(),
+      correctionReason: input.reason,
+      source: "koreksi",
+      // Closing a running task by hand clears the server stamp of the end it never had.
+      endedAt: input.end === null ? null : entry.endedAt,
+    };
+    await getTransport().writeRanges(entryUpdates(updated, entry.row));
+    if (updated.status === "Selesai") await markTodoDone(entry.id);
+    else if (updated.status === "Tertunda") await markTodoOpen(entry.id);
+    await logAction(
+      user.name, "Koreksi", entry.id,
+      `${input.reason} | sebelum: ${before} | sesudah: ${input.date} ${clockLabel(input.start)}–${input.end === null ? "…" : clockLabel(input.end)} ${input.status}`,
+    );
+    return { ok: true, value: undefined };
+  });
+}
+
+/** Removing an entry blanks its input cells; the sheet's formula columns and row stay put. */
+export function deleteEntry(user: SessionUser, id: string, reason: string): Promise<Result> {
+  return serialized(async () => {
+    const { entries } = await loadRows();
+    const entry = findById(entries, id);
+    if (!entry) return fail("Pekerjaan tidak ditemukan.");
+    if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh menghapus pekerjaan orang lain.");
+    if (!reason.trim()) return fail("Alasan penghapusan wajib diisi.", "reason");
+
+    const range = (a: string, b: string) => `'${TAB.input}'!${a}${entry.row}:${b}${entry.row}`;
+    await getTransport().clearRanges([range("A", "F"), range("H", "J"), range("P", "U")]);
+    await markTodoOpen(entry.id);
+    await logAction(
+      user.name, "Hapus", entry.id,
+      `${reason.trim()} | ${entry.name} ${entry.date} ${entry.startSecs === null ? "?" : clockLabel(entry.startSecs)}–${entry.endSecs === null ? "…" : clockLabel(entry.endSecs)} “${entry.activity}” “${entry.description}” bukti: ${entry.links.join(" ")}`,
+    );
+    return { ok: true, value: undefined };
+  });
+}
+
+/** Adds an evidence link to column I without touching any other cell. One URL per line. */
+export function appendEvidenceLink(
+  user: SessionUser,
+  id: string,
+  rawLink: string,
+): Promise<Result<string>> {
+  return serialized(async () => {
+    const link = safeUrl(rawLink);
+    if (!link) return fail("Link harus berupa URL http atau https yang valid.", "link");
+    const { entries } = await loadRows();
+    const entry = findById(entries, id);
+    if (!entry) return fail("Pekerjaan tidak ditemukan.");
+    if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh menambah bukti pada pekerjaan orang lain.");
+
+    const clean = viewOnlyLink(link);
+    const merged = entry.links.includes(clean) ? entry.links : [...entry.links, clean];
+    await getTransport().writeRanges([
+      { range: `'${TAB.input}'!I${entry.row}:I${entry.row}`, values: [[merged.join("\n")]] },
+      { range: `'${TAB.input}'!S${entry.row}:S${entry.row}`, values: [[stamp()]] },
+    ]);
+    await logAction(user.name, "Bukti", entry.id, clean);
+    return { ok: true, value: clean };
+  });
+}
+
+/** Lookup for the upload route; permission is checked by the caller. */
+export async function findEntry(id: string): Promise<Entry | undefined> {
+  return findById((await loadRows()).entries, id);
+}

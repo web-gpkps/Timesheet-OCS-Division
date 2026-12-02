@@ -1,0 +1,22 @@
+import type { Metadata, Viewport } from "next";
+import { Big_Shoulders, Schibsted_Grotesk } from "next/font/google";
+import "./globals.css";
+
+const ui = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-schibsted", display: "swap" });
+const sign = Big_Shoulders({ subsets: ["latin"], variable: "--font-shoulders", display: "swap" });
+
+export const metadata: Metadata = {
+  title: { default: "Timesheet OCS", template: "%s · Timesheet OCS" },
+  description: "Catatan jam kerja harian Customer Service Division (OCS), PT Gapura Angkasa.",
+  robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = { themeColor: "#0a7f59", width: "device-width", initialScale: 1 };
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="id" className={`${ui.variable} ${sign.variable}`}>
+      <body>{children}</body>
+    </html>
+  );
+}
