@@ -368,6 +368,15 @@ td.short { background: var(--amber-wash); }
 /* Paket f3 (entri dan Riwayat) menulis aturan baru hanya di antara penanda ini dan penanda f4-admin. */
 /* Jangan mengubah aturan di atas penanda; pakai token :root yang ada, tanpa warna hex baru. */
 /* ------------------------------------------------------------------------------------- */
+/* Sel jam dan aksi tidak boleh terpotong di tabel lebar; di mode kartu aturan `table.t.cards` (!important) menggantikannya. */
+table.t td.tnum, table.t td.act { white-space: nowrap; }
+table.t td.act .row { gap: 6px; flex-wrap: nowrap; }
+/* Pilihan jenis bukti: tombol aria-pressed memakai tampilan tab yang sama dengan aria-current. */
+.tabs [aria-pressed="true"] { color: var(--green-ink); border-bottom-color: var(--green); }
+/* Ringkasan + tombol di bawah daftar Riwayat. */
+.more { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 18px 6px; }
+.more p { margin: 0; color: var(--muted); font-size: 14px; }
+.more p:focus { outline: 2px solid var(--green); outline-offset: 2px; }
 
 /* ── f4-admin ── */
 /* Paket f4 (Rekap dan Pengaturan) menulis aturan baru hanya di bawah penanda ini sampai akhir berkas. */

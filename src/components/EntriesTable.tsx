@@ -1,9 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatClock, formatDateShort, formatHours } from "@/lib/time";
+import { formatDateShort, formatHours } from "@/lib/time";
 import type { ActivityOption } from "./ActivitySelect";
-import { DeleteEntryDialog, EntryEditor, EvidenceDialog, type EntryRow } from "./EntryDialogs";
+import {
+  DeleteEntryDialog,
+  EntryEditor,
+  EvidenceDialog,
+  entryTimeRange,
+  evidenceLabels,
+  type EntryRow,
+  type EvidenceLabelKind,
+} from "./EntryDialogs";
 
 /** Entries as a table, with correct / evidence / delete for the rows the viewer may change. */
 export function EntriesTable({
@@ -41,6 +49,7 @@ export function EntriesTable({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   // Links this browser just uploaded, until the server's data includes them.
   const [uploadedLinks, setUploadedLinks] = useState<Record<string, string[]>>({});
+  const [uploadedKinds, setUploadedKinds] = useState<Record<string, EvidenceLabelKind>>({});
 
   useEffect(() => {
     if (requestEdit) setEditingId(requestEdit.id);
@@ -52,6 +61,10 @@ export function EntriesTable({
   });
   const byId = (id: string | null) => rows.find((e) => e.id === id) ?? null;
   const canChange = (e: EntryRow) => canEditAll || e.name === viewerName;
+  const tableName = showDate ? "Tabel riwayat pekerjaan" : "Tabel pekerjaan hari ini";
+  // Nama aksesibel tombol/tautan: label yang terlihat di depan, lalu pekerjaan mana (sama untuk semua baris Riwayat).
+  const rowContext = (e: EntryRow) =>
+    [e.activity, showDate ? formatDateShort(e.date) : "", entryTimeRange(e), showPerson ? e.name : ""].filter(Boolean).join(", ");
 
   return (
     <>
@@ -66,8 +79,9 @@ export function EntriesTable({
           {emptyHint}
         </div>
       ) : (
-        <div className="scroll">
-          <table className="t">
+        <div className="scroll" role="region" aria-label={tableName} tabIndex={0}>
+          <table className="t cards">
+            <caption className="sr-only">{tableName}</caption>
             <thead>
               <tr>
                 {showDate && <th>Tanggal</th>}
@@ -83,14 +97,10 @@ export function EntriesTable({
             <tbody>
               {rows.map((e) => (
                 <tr key={e.id} className={e.running ? "running" : undefined}>
-                  {showDate && <td>{formatDateShort(e.date)}</td>}
-                  {showPerson && <td>{e.name}</td>}
-                  <td style={{ whiteSpace: "nowrap" }}>
-                    {e.startSecs !== null ? formatClock(e.startSecs) : "—"}
-                    {"–"}
-                    {e.endSecs !== null ? formatClock(e.endSecs) : e.running ? "berjalan" : "—"}
-                  </td>
-                  <td className="clip">
+                  {showDate && <td data-label="Tanggal">{formatDateShort(e.date)}</td>}
+                  {showPerson && <td data-label="Nama">{e.name}</td>}
+                  <td data-label="Jam" className="tnum">{entryTimeRange(e)}</td>
+                  <td data-label="Pekerjaan" className="clip">
                     <b style={{ fontWeight: 600 }}>{e.activity}</b>
                     <div>{e.description}</div>
                     {e.note && <div className="sub">Catatan: {e.note}</div>}
@@ -101,23 +111,31 @@ export function EntriesTable({
                       <div className="sub" title={e.updatedAt}>Diisi manual: {e.correctionReason}</div>
                     )}
                   </td>
-                  <td className="num">{e.hours === null ? "—" : formatHours(e.hours)}</td>
-                  <td><span className={`mark ${e.status.toLowerCase()}`}>{e.status}</span></td>
-                  <td className="links">
+                  <td data-label="Durasi" className="num">{e.hours === null ? "—" : formatHours(e.hours)}</td>
+                  <td data-label="Status"><span className={`mark ${e.status.toLowerCase()}`}>{e.status}</span></td>
+                  <td data-label="Bukti" className="links">
                     {e.links.length === 0 ? (
                       <span className="sub">Belum ada</span>
                     ) : (
-                      e.links.map((l, i) => (
-                        <a key={l} href={l} target="_blank" rel="noopener noreferrer">Bukti {i + 1}</a>
+                      evidenceLabels(e.links, uploadedKinds).map((label, i) => (
+                        <a
+                          key={e.links[i]}
+                          href={e.links[i]}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${label}, ${rowContext(e)}`}
+                        >
+                          {label}
+                        </a>
                       ))
                     )}
                   </td>
-                  <td className="no-print" style={{ whiteSpace: "nowrap" }}>
+                  <td className="act no-print">
                     {canChange(e) && (
-                      <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
-                        <button className="btn small" onClick={() => setEvidenceId(e.id)}>Bukti</button>
-                        <button className="btn small" onClick={() => setEditingId(e.id)}>Koreksi</button>
-                        <button className="btn small danger" onClick={() => setDeletingId(e.id)}>Hapus</button>
+                      <div className="row">
+                        <button className="btn small" aria-label={`Bukti ${rowContext(e)}`} onClick={() => setEvidenceId(e.id)}>Bukti</button>
+                        <button className="btn small" aria-label={`Koreksi ${rowContext(e)}`} onClick={() => setEditingId(e.id)}>Koreksi</button>
+                        <button className="btn small danger" aria-label={`Hapus ${rowContext(e)}`} onClick={() => setDeletingId(e.id)}>Hapus</button>
                       </div>
                     )}
                   </td>
@@ -140,9 +158,11 @@ export function EntriesTable({
       <EvidenceDialog
         entry={byId(evidenceId)}
         onClose={() => setEvidenceId(null)}
-        onUploaded={(id, url) =>
-          setUploadedLinks((all) => ({ ...all, [id]: [...(all[id] ?? []), url] }))
-        }
+        kinds={uploadedKinds}
+        onUploaded={(id, url, kind) => {
+          setUploadedLinks((all) => ({ ...all, [id]: [...(all[id] ?? []), url] }));
+          setUploadedKinds((all) => ({ ...all, [url]: kind }));
+        }}
       />
       <DeleteEntryDialog entry={byId(deletingId)} onClose={() => setDeletingId(null)} />
     </>

@@ -6,6 +6,7 @@ import { isAdmin, isManager, visiblePeople } from "@/domain/access";
 import { ENTRY_STATUSES } from "@/domain/types";
 import { toEntryRow } from "@/domain/to-row";
 import { requireUser } from "@/lib/auth";
+import { safeFileName } from "@/lib/names";
 import { formatHours, jakartaNow, monthOf } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -14,12 +15,10 @@ export const metadata = { title: "Riwayat" };
 type Search = Promise<{ bulan?: string; nama?: string; status?: string }>;
 
 export default async function HistoryPage({ searchParams }: { searchParams: Search }) {
-  const user = await requireUser();
-  const query = await searchParams;
+  // Auth dan pembacaan data berjalan bersamaan; redirect requireUser tetap berlaku sebelum apa pun dirender.
+  const [user, query, master, entries] = await Promise.all([requireUser(), searchParams, readMaster(), readEntries()]);
   const now = jakartaNow();
   const month = /^\d{4}-\d{2}$/.test(query.bulan ?? "") ? query.bulan! : monthOf(now.date);
-
-  const [master, entries] = await Promise.all([readMaster(), readEntries()]);
   const people = visiblePeople(user, master.people);
   const names = new Set(people.map((p) => p.name));
   const person = query.nama && names.has(query.nama) ? query.nama : "";
@@ -44,7 +43,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Sear
             {isManager(user.role)
               ? isAdmin(user.role)
                 ? "Seluruh pekerjaan tim."
-                : "Seluruh pekerjaan tim (hanya lihat). Anda hanya bisa mengubah milik sendiri."
+                : "Seluruh pekerjaan tim. Anda bisa mengubah pekerjaan Anda sendiri."
               : "Pekerjaan Anda dan sesama Analyst. Anda hanya bisa mengubah milik sendiri."}
           </p>
         </div>
@@ -95,7 +94,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Sear
         viewerName={user.name}
         canEditAll={isAdmin(user.role)}
         editableNames={master.people.filter((p) => p.active && p.role).map((p) => p.name)}
-        filename={`timesheet-ocs-${month}${person ? `-${person.split(" ")[0]}` : ""}.csv`}
+        filename={`timesheet-ocs-${month}${person ? `-${safeFileName(person)}` : ""}.csv`}
       />
     </AppShell>
   );
