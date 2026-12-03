@@ -1,5 +1,7 @@
 "use client";
 
+import type { ComponentProps } from "react";
+
 export interface ActivityOption {
   name: string;
   group: string;
@@ -11,13 +13,12 @@ export function ActivitySelect({
   value,
   onChange,
   options,
-  id,
+  ...rest
 }: {
   value: string;
   onChange: (value: string) => void;
   options: readonly ActivityOption[];
-  id?: string;
-}) {
+} & Omit<ComponentProps<"select">, "value" | "onChange" | "children">) {
   const groups = new Map<string, ActivityOption[]>();
   for (const option of options) {
     const list = groups.get(option.group) ?? [];
@@ -28,7 +29,7 @@ export function ActivitySelect({
   const rank = (g: string) => (g.startsWith("0") ? 10 : Number.parseInt(g, 10) || 99);
   const ordered = [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b));
   return (
-    <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select {...rest} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Pilih kegiatan…</option>
       {ordered.map(([group, items]) => (
         <optgroup key={group} label={group}>

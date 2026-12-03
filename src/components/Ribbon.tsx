@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { shortNames } from "@/lib/names";
 import { formatClock, formatHours, jakartaNow } from "@/lib/time";
 import { useServerNow } from "./use-runner";
 
@@ -21,21 +23,35 @@ export interface RibbonLane {
 
 const DAY = 86_400;
 
+/** Jenis pekerjaan dalam kata: warna dan tekstur di garis waktu bukan satu-satunya penanda. */
+const KIND_LABEL: Record<RibbonSegment["kind"], string> = {
+  "Rencana kerja": "Rencana kerja",
+  "Di luar rencana": "Di luar rencana",
+  "Tidak bekerja": "Cuti / izin / sakit",
+};
+
 /**
  * One strip per person across the working day, like a gate-occupancy board: each block is a
  * piece of work, the amber block is running right now, and the red line is the clock.
+ * Each block is a button: focusing or tapping it shows its details under the strips, since a
+ * tooltip is out of reach on touch screens and for keyboards.
  */
 export function Ribbon({
   lanes,
   serverEpoch,
   isToday,
+  viewerName,
 }: {
   lanes: readonly RibbonLane[];
   serverEpoch: number;
   isToday: boolean;
+  /** Lajur milik penampil diberi tanda "(Anda)". */
+  viewerName: string;
 }) {
   const now = useServerNow(serverEpoch, 15_000);
   const nowSecs = jakartaNow(now).secs;
+  const [picked, setPicked] = useState<string | null>(null);
+  const labels = shortNames(lanes.map((l) => l.name));
 
   // Window: 07:00–17:00 at least, widened to fit everything recorded (and "now" today).
   const all = lanes.flatMap((l) => l.segments);
@@ -52,6 +68,14 @@ export function Ribbon({
   const cols = to - from;
   const span = cols * 3600;
   const pct = (secs: number) => `${(Math.min(Math.max(secs - from * 3600, 0), span) / span) * 100}%`;
+  const endOf = (s: RibbonSegment) =>
+    s.endSecs === null ? Math.max(nowSecs, s.startSecs + 60) : s.endSecs < s.startSecs ? DAY : s.endSecs;
+  const detail = (s: RibbonSegment) =>
+    `${s.activity}: ${s.description}. ${formatClock(s.startSecs)}–${s.endSecs === null ? "berjalan" : formatClock(s.endSecs)}${
+      s.endSecs === null ? "" : `, ${formatHours((endOf(s) - s.startSecs) / 3600)}`
+    }. ${s.running ? "Sedang berjalan" : KIND_LABEL[s.kind]}.`;
+  const pickedLane = lanes.find((l) => l.segments.some((s) => s.id === picked));
+  const pickedSeg = pickedLane?.segments.find((s) => s.id === picked);
   const step = cols > 14 ? 2 : 1;
   const ticks = Array.from({ length: cols + 1 }, (_, i) => from + i).filter((h, i) => i % step === 0);
 
@@ -68,45 +92,67 @@ export function Ribbon({
         </div>
       </div>
 
-      {lanes.map((lane) => (
-        <div className="lane" key={lane.name}>
-          <div className="who-l">
-            {lane.name.split(" ")[0]}
-            <small>{lane.jabatan.replace("Customer Service ", "")}</small>
-          </div>
-          <div className="track">
-            <div className="strip">
-              {Array.from({ length: cols - 1 }, (_, i) => (
-                <span key={i} className="gl" style={{ left: `${((i + 1) / cols) * 100}%` }} aria-hidden />
-              ))}
-              {lane.segments.map((s) => {
-                const end = s.endSecs === null ? Math.max(nowSecs, s.startSecs + 60) : s.endSecs < s.startSecs ? DAY : s.endSecs;
-                const left = pct(s.startSecs);
-                const width = `calc(${pct(end)} - ${left})`;
-                const label = `${s.activity}: ${s.description} (${formatClock(s.startSecs)}–${s.endSecs === null ? "berjalan" : formatClock(s.endSecs)}${
-                  s.endSecs === null ? "" : `, ${formatHours((end - s.startSecs) / 3600)}`
-                })`;
-                const cls = s.running ? "run" : s.kind === "Di luar rencana" ? "adhoc" : s.kind === "Tidak bekerja" ? "leave" : "";
-                return (
-                  <span key={s.id} className={`seg ${cls}`} style={{ left, width }} title={label} aria-label={label}>
-                    {s.activity}
-                  </span>
-                );
-              })}
-              {isToday && nowSecs >= from * 3600 && nowSecs <= to * 3600 && (
-                <span className="now" style={{ left: pct(nowSecs) }} aria-hidden />
-              )}
+      {lanes.map((lane) => {
+        const short = labels.get(lane.name) ?? lane.name;
+        const mine = lane.name === viewerName;
+        return (
+          <div className="lane" key={lane.name} role="group" aria-label={`Lajur ${lane.name}${mine ? " (Anda)" : ""}, ${lane.jabatan}`}>
+            <div className="who-l" aria-hidden>
+              {short}
+              {mine && <em className="me"> (Anda)</em>}
+              <small>{lane.jabatan.replace("Customer Service ", "")}</small>
+            </div>
+            <div className="track">
+              <div className="strip">
+                {Array.from({ length: cols - 1 }, (_, i) => (
+                  <span key={i} className="gl" style={{ left: `${((i + 1) / cols) * 100}%` }} aria-hidden />
+                ))}
+                {lane.segments.map((s) => {
+                  const left = pct(s.startSecs);
+                  const width = `calc(${pct(endOf(s))} - ${left})`;
+                  const cls = s.running ? "run" : s.kind === "Di luar rencana" ? "adhoc" : s.kind === "Tidak bekerja" ? "leave" : "";
+                  return (
+                    <button
+                      type="button"
+                      key={s.id}
+                      className={`seg ${cls}${picked === s.id ? " picked" : ""}`}
+                      style={{ left, width }}
+                      aria-label={detail(s)}
+                      onFocus={() => setPicked(s.id)}
+                      onClick={() => setPicked(s.id)}
+                    >
+                      {s.activity}
+                    </button>
+                  );
+                })}
+                {isToday && nowSecs >= from * 3600 && nowSecs <= to * 3600 && (
+                  <span className="now" style={{ left: pct(nowSecs) }} aria-hidden />
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
 
-      <div className="legend" aria-hidden>
-        <span><i style={{ background: "var(--green)" }} />Rencana kerja</span>
-        <span><i style={{ background: "var(--slate)" }} />Di luar rencana</span>
-        <span><i style={{ background: "#9aa9a6" }} />Cuti / izin / sakit</span>
-        <span><i style={{ background: "var(--amber)" }} />Sedang berjalan</span>
-      </div>
+      <p className="ribbon-info">
+        {pickedSeg && pickedLane ? (
+          <>
+            {lanes.length > 1 && (
+              <b>{labels.get(pickedLane.name)}{pickedLane.name === viewerName ? " (Anda)" : ""} · </b>
+            )}
+            {detail(pickedSeg)}
+          </>
+        ) : (
+          <span className="note">Sentuh atau fokuskan satu blok untuk melihat detailnya.</span>
+        )}
+      </p>
+
+      <ul className="legend" aria-label="Keterangan blok">
+        <li><i className="k-plan" aria-hidden />Rencana kerja</li>
+        <li><i className="k-adhoc" aria-hidden />Di luar rencana</li>
+        <li><i className="k-leave" aria-hidden />Cuti / izin / sakit</li>
+        <li><i className="k-run" aria-hidden />Sedang berjalan</li>
+      </ul>
     </div>
   );
 }
