@@ -87,21 +87,21 @@ export class CachingTransport implements SheetsTransport {
 
   async readRange(range: string, options?: ReadOptions): Promise<CellValue[][]> {
     const kept = options ? this.remembered.get(range) : undefined;
-    if (!options || !kept) return copy(await this.share(range));
+    if (!options || !kept) return served(await this.share(range), this.now(), options);
 
     const age = this.now() - kept.at;
-    if (age < options.cacheMs) return copy(kept.rows);
-    if (this.overBudget() && age < this.staleLimitMs) return copy(kept.rows);
+    if (age < options.cacheMs) return served(kept.rows, kept.at, options);
+    if (this.overBudget() && age < this.staleLimitMs) return served(kept.rows, kept.at, options);
 
     if (options.staleMs !== undefined && age < options.staleMs && !this.inflight.has(range)) {
       this.refreshInBackground(range);
-      return copy(kept.rows);
+      return served(kept.rows, kept.at, options);
     }
 
     try {
-      return copy(await this.share(range));
+      return served(await this.share(range), this.now(), options);
     } catch (error) {
-      if (this.now() - kept.at < this.staleLimitMs) return copy(kept.rows);
+      if (this.now() - kept.at < this.staleLimitMs) return served(kept.rows, kept.at, options);
       throw error;
     }
   }
@@ -285,3 +285,8 @@ function trimRow(cells: CellValue[] | undefined): void {
 }
 
 const copy = (rows: CellValue[][]): CellValue[][] => rows.map((row) => [...row]);
+
+function served(rows: CellValue[][], readAt: number, options: ReadOptions | undefined): CellValue[][] {
+  options?.onServed?.(readAt);
+  return copy(rows);
+}

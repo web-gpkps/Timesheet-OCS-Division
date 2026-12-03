@@ -17,9 +17,20 @@ export interface SwrCellOptions<T> {
   scope?: () => object | undefined;
   background?: (task: Promise<unknown>) => void;
   onStale?: () => void;
+  /**
+   * Boleh melayani nilai lama (antara `ttlMs` dan `staleMs`) untuk request ini? Tidak diberikan: boleh.
+   * Bila tidak boleh, request menunggu data segar dan tidak pernah menerima nilai lama.
+   */
+  allowStale?: () => boolean | Promise<boolean>;
+  /**
+   * Waktu pembacaan data sebenarnya bagi sebuah nilai (mis. bila Google gagal dan nilai dibangun dari cadangan).
+   * Umur nilai dihitung dari sini, jadi cadangan tidak dianggap baru dan batas kebasian tidak memanjang.
+   */
+  bornAt?: (value: T) => number | undefined;
 }
 
 interface Held<T> {
+  /** Waktu pembacaan data; hanya bisa mundur (cadangan lebih tua dari saat pemuatan dimulai). */
   at: number;
   value: Promise<T>;
   refreshing?: Promise<T>;
@@ -46,14 +57,22 @@ export class SwrCell<T> {
 
   read(): Promise<T> {
     const held = this.held;
+    if (held && this.now() - held.at < this.options.ttlMs) return held.value;
+    const allow = this.options.allowStale?.() ?? true;
+    return typeof allow === "boolean" ? this.readExpired(allow) : allow.then((ok) => this.readExpired(ok));
+  }
+
+  /** Belum ada nilai, atau sudah lewat `ttlMs`. Keadaan dibaca ulang karena `allowStale` bisa asinkron. */
+  private readExpired(allowStale: boolean): Promise<T> {
+    const held = this.held;
     if (!held) return this.start("cold");
     const age = this.now() - held.at;
     if (age < this.options.ttlMs) return held.value;
     const scope = this.options.scope?.();
     if (held.refreshing) {
-      return scope !== undefined && scope === held.refreshedFor ? held.value : held.refreshing;
+      return allowStale && scope !== undefined && scope === held.refreshedFor ? held.value : held.refreshing;
     }
-    if (age < this.options.staleMs) {
+    if (allowStale && age < this.options.staleMs) {
       this.refresh(held, scope);
       return held.value;
     }
@@ -63,10 +82,20 @@ export class SwrCell<T> {
   private start(mode: "cold" | "refresh"): Promise<T> {
     const held: Held<T> = { at: this.now(), value: this.options.load(mode) };
     this.held = held;
-    held.value.catch(() => {
-      if (this.held === held) this.held = undefined;
-    });
+    held.value.then(
+      (value) => {
+        if (this.held === held) held.at = this.bornAt(value, held.at);
+      },
+      () => {
+        if (this.held === held) this.held = undefined;
+      },
+    );
     return held.value;
+  }
+
+  private bornAt(value: T, startedAt: number): number {
+    const born = this.options.bornAt?.(value);
+    return born === undefined ? startedAt : Math.min(startedAt, born);
   }
 
   private refresh(held: Held<T>, scope: object | undefined): void {
@@ -77,7 +106,7 @@ export class SwrCell<T> {
     this.options.onStale?.();
     const settled = refreshing.then(
       (value) => {
-        if (this.held === held) this.held = { at: startedAt, value: Promise.resolve(value) };
+        if (this.held === held) this.held = { at: this.bornAt(value, startedAt), value: Promise.resolve(value) };
       },
       () => {
         if (this.held === held) held.refreshing = undefined;

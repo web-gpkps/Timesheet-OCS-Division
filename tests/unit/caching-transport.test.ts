@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CachingTransport } from "../../src/sheets/caching-transport";
 import { MemorySheetsTransport } from "../../src/sheets/memory-transport";
+import { MASTER_STALE_MS, MASTER_TTL_MS, staleAllowed } from "../../src/sheets/stale-policy";
 import { SwrCell } from "../../src/sheets/swr-cell";
 import type { CellValue, RangeUpdate, SheetsTransport } from "../../src/sheets/transport";
 
@@ -192,7 +193,7 @@ describe("CachingTransport: penggabungan baca", () => {
     assert.deepEqual(up.batches, [[B_RANGE, C_RANGE]]);
   });
 
-  it("galat batch diteruskan ke semua pemanggil", async () => {
+  it("galat batch diteruskan ke semua pemanggil", { timeout: 5_000 }, async () => {
     const up = new Upstream(sheet());
     up.failRead = true;
     const c = new CachingTransport(up);
@@ -452,7 +453,7 @@ describe("CachingTransport: invalidasi per tab dan write-through", () => {
     assert.deepEqual((await c.readRange(A_RANGE, OPTIONS))[0], ["baru", "a2", "a3"]);
   });
 
-  it("pembaca sesudah penulisan tidak ikut membaca yang sudah berangkat sebelumnya", async () => {
+  it("pembaca sesudah penulisan tidak ikut membaca yang sudah berangkat sebelumnya", { timeout: 5_000 }, async () => {
     const up = new Upstream(sheet());
     const c = new CachingTransport(up);
     const hold = deferred();
@@ -673,5 +674,188 @@ describe("SwrCell (data master dan sesi)", () => {
     await assert.rejects(cell.read());
     fail = false;
     assert.equal(await cell.read(), "ok");
+  });
+});
+
+describe("kebijakan basi master: hanya render GET (D17)", () => {
+  const headers = (init: Record<string, string>) => ({ get: (name: string) => init[name.toLowerCase()] ?? null });
+
+  it("konstanta terkunci: TTL 20 s seperti main, jendela basi tidak melebihi 10 menit", () => {
+    assert.equal(MASTER_TTL_MS, 20_000);
+    assert.ok(MASTER_STALE_MS <= 10 * 60_000, "menaikkan jendela basi harus terlihat di review");
+  });
+
+  it("daftar putih: hanya navigasi/prefetch RSC dan dokumen HTML yang boleh basi", () => {
+    assert.equal(staleAllowed(headers({ rsc: "1" })), true, "navigasi atau prefetch RSC");
+    assert.equal(staleAllowed(headers({ accept: "text/html,application/xhtml+xml" })), true, "dokumen");
+  });
+
+  it("server action, request dengan badan, dan yang tidak jelas selalu segar", () => {
+    assert.equal(staleAllowed(headers({ "next-action": "abc", accept: "text/x-component" })), false, "server action");
+    assert.equal(staleAllowed(headers({ "next-action": "abc", rsc: "1" })), false, "action menang atas rsc");
+    assert.equal(staleAllowed(headers({ "content-type": "multipart/form-data; boundary=x", accept: "*/*" })), false, "upload bukti");
+    assert.equal(staleAllowed(headers({ "content-type": "application/json", rsc: "1" })), false, "ada badan");
+    assert.equal(staleAllowed(headers({ "content-length": "120", accept: "text/html" })), false, "form POST dokumen");
+    assert.equal(staleAllowed(headers({ accept: "*/*" })), false, "route handler fetch biasa");
+    assert.equal(staleAllowed(headers({})), false, "tanpa petunjuk: ragu berarti segar");
+  });
+
+  /** Sel dengan keputusan basi yang bisa diubah per request, seperti `master.ts`. */
+  function build(options: { bornAt?: (v: { v: string; born?: number }) => number | undefined } = {}) {
+    let t = 0;
+    let render = true;
+    const source = { account: "aktif" };
+    const loads: string[] = [];
+    const gate: { current: Promise<void> | null } = { current: null };
+    const background: Promise<unknown>[] = [];
+    let stale = 0;
+    const cell = new SwrCell<{ v: string; born?: number }>({
+      ttlMs: MASTER_TTL_MS,
+      staleMs: MASTER_STALE_MS,
+      now: () => t,
+      load: async (mode) => {
+        loads.push(mode);
+        const value = { v: source.account };
+        await gate.current;
+        return value;
+      },
+      allowStale: () => render,
+      background: (task) => { background.push(task); },
+      onStale: () => { stale++; },
+      ...options,
+    });
+    return {
+      cell, source, loads, gate, background, staleCount: () => stale,
+      at: (ms: number) => { t = ms; },
+      as: (kind: "render" | "aksi") => { render = kind === "render"; },
+    };
+  }
+
+  it("aksi tidak pernah mendapat nilai basi: sesudah TTL selalu menunggu data segar, tanpa tanda basi", async () => {
+    const { cell, source, loads, background, at, as, staleCount } = build();
+    await cell.read();
+    source.account = "nonaktif"; // diubah di instance lain
+    as("aksi");
+    for (const ms of [20_000, 60_000, 9 * 60_000]) {
+      at(ms);
+      const expected = source.account;
+      assert.equal((await cell.read()).v, expected, `aksi pada ${ms} ms melihat data segar`);
+      source.account = `nonaktif-${ms}`;
+    }
+    assert.equal(staleCount(), 0, "tidak ada penyegaran basi");
+    assert.equal(background.length, 0);
+    assert.deepEqual(loads, ["cold", "refresh", "refresh", "refresh"]);
+  });
+
+  it("aksi yang membaca dua kali dalam satu request tidak menunggu dua kali", async () => {
+    const { cell, loads, at, as } = build();
+    await cell.read();
+    as("aksi");
+    at(30_000);
+    const [a, b] = await Promise.all([cell.read(), cell.read()]);
+    assert.equal(a, b, "satu jawaban yang sama");
+    assert.deepEqual(loads, ["cold", "refresh"]);
+  });
+
+  it("render mendapat nilai basi paling banyak satu kali per siklus; aksi pada saat itu menunggu data segar", async () => {
+    const { cell, source, gate, background, at, as, staleCount } = build();
+    await cell.read();
+    source.account = "nonaktif";
+    at(9 * 60_000);
+    const hold = deferred();
+    gate.current = hold.promise;
+
+    as("render");
+    assert.equal((await cell.read()).v, "aktif", "render pertama: basi");
+    as("aksi");
+    let action: string | undefined;
+    const acting = cell.read().then((x) => { action = x.v; });
+    await settle();
+    assert.equal(action, undefined, "aksi menunggu penyegaran");
+    as("render");
+    let render2: string | undefined;
+    const rendering = cell.read().then((x) => { render2 = x.v; });
+    await settle();
+    assert.equal(render2, undefined, "render lain (cakupan lain) juga menunggu");
+    hold.release();
+    await Promise.all([acting, rendering]);
+    assert.equal(action, "nonaktif");
+    assert.equal(render2, "nonaktif");
+    await background[0];
+    assert.equal(staleCount(), 1, "satu kali basi per siklus");
+  });
+
+  it("keputusan basi yang asinkron (headers() di Next 15) tetap dipatuhi", async () => {
+    let t = 0;
+    const source = { account: "aktif" };
+    let render = false;
+    const cell = new SwrCell<string>({
+      ttlMs: 20_000, staleMs: 600_000, now: () => t,
+      load: async () => source.account,
+      allowStale: async () => render,
+    });
+    await cell.read();
+    source.account = "nonaktif";
+    t = 60_000;
+    assert.equal(await cell.read(), "nonaktif", "bukan render GET: segar");
+    source.account = "lagi";
+    t = 120_000;
+    render = true;
+    assert.equal(await cell.read(), "nonaktif", "render GET: boleh basi");
+  });
+
+  it("fallback cadangan saat Google gagal tidak mengecap ulang umur nilai", async () => {
+    // Pemuatan penyegaran dijawab dari cadangan yang dibaca pada t=0 (seperti CachingTransport saat Google 429).
+    const { cell, loads, at, as } = build({ bornAt: (x) => x.born });
+    await cell.read();
+    at(20_000);
+    as("aksi");
+    const fallback = { v: "lama", born: 0 };
+    const sameCell = cell as unknown as { options: { load: () => Promise<unknown> } };
+    sameCell.options.load = async () => { loads.push("refresh"); return fallback; };
+    assert.equal((await cell.read()).v, "lama");
+    at(25_000); // cadangan tetap dihitung berumur 25 s: tidak dianggap segar, dicoba lagi
+    await cell.read();
+    assert.equal(loads.filter((m) => m === "refresh").length, 2, "tanpa pengecapan ulang, baca berikutnya mencoba Google lagi");
+    // Sesudah jendela basi cadangan itu ditolak: umur dihitung dari pembacaan aslinya, bukan dari saat dimuat.
+    at(MASTER_STALE_MS + 1_000);
+    as("render");
+    sameCell.options.load = async () => { loads.push("refresh"); throw new Error("google"); };
+    await assert.rejects(cell.read(), /google/, "tidak ada nilai lama yang dilayani sesudah staleMs sejak pembacaan asli");
+  });
+
+  it("render: fallback cadangan juga tidak memperpanjang jendela basi", async () => {
+    const { cell, loads, at, as, background } = build({ bornAt: (x) => x.born });
+    await cell.read();
+    const sameCell = cell as unknown as { options: { load: () => Promise<unknown> } };
+    sameCell.options.load = async () => { loads.push("refresh"); return { v: "lama", born: 0 }; };
+    as("render");
+    const served: string[] = [];
+    for (const ms of [30_000, 5 * 60_000, 9 * 60_000]) {
+      at(ms);
+      served.push((await cell.read()).v);
+      await Promise.all(background);
+    }
+    assert.deepEqual(served, ["aktif", "lama", "lama"], "render basi dilayani, dan tiap kali mencoba Google lagi");
+    at(MASTER_STALE_MS + 1_000);
+    sameCell.options.load = async () => { loads.push("refresh"); throw new Error("google"); };
+    await assert.rejects(cell.read(), /google/, "±10 menit sejak pembacaan asli, bukan sejak cadangan terakhir dicap");
+  });
+});
+
+describe("CachingTransport: onServed melaporkan umur data yang dikembalikan", () => {
+  it("baca baru = sekarang; cache = umur aslinya; cadangan saat Google gagal = umur aslinya", async () => {
+    let t = 1_000;
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up, { now: () => t });
+    const seen: number[] = [];
+    const options = { cacheMs: 10_000, onServed: (at: number) => { seen.push(at); } };
+    await c.readRange(A_RANGE, options);
+    t = 5_000;
+    await c.readRange(A_RANGE, options);
+    t = 20_000;
+    up.failRead = true;
+    await c.readRange(A_RANGE, { cacheMs: 0, onServed: (at: number) => { seen.push(at); } });
+    assert.deepEqual(seen, [1_000, 1_000, 1_000], "cadangan tetap berumur pembacaan pertama");
   });
 });

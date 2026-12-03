@@ -1,6 +1,6 @@
 import "server-only";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { roleFromLabel } from "@/domain/access";
 import type { Activity, Holiday, Person, Role } from "@/domain/types";
 import { ROLE_LABEL } from "@/domain/types";
@@ -8,6 +8,7 @@ import { serialToDate } from "@/lib/time";
 import { getTransport, runInBackground } from "@/sheets";
 import { TAB } from "@/sheets/config";
 import { markStale } from "@/sheets/freshness";
+import { MASTER_STALE_MS, MASTER_TTL_MS, staleAllowed } from "@/sheets/stale-policy";
 import { SwrCell } from "@/sheets/swr-cell";
 import type { CellValue } from "@/sheets/transport";
 
@@ -36,12 +37,25 @@ const num = (v: CellValue | undefined, fallback = 0): number => {
 /**
  * Master data changes rarely and is read on every page (and on every request, to resolve the signed-in
  * user), so it is held to protect the Sheets read quota (~60/minute). Segar selama 20 detik. Sesudah itu
- * satu permintaan dilayani dari data lama (paling lama 10 menit) sementara satu penyegaran berjalan di
- * latar; permintaan lain menunggu penyegaran itu. Writes made through the app drop it at once.
+ * satu render halaman GET dilayani dari data lama (paling lama 10 menit) sementara satu penyegaran berjalan di
+ * latar; permintaan lain menunggu penyegaran itu. Server action dan route non-GET tidak pernah menerima data
+ * lama (lihat `staleAllowed`). Writes made through the app drop it at once.
  */
-const TTL_MS = 20_000;
-const STALE_MS = 10 * 60_000;
+const TTL_MS = MASTER_TTL_MS;
+const STALE_MS = MASTER_STALE_MS;
 const store = globalThis as typeof globalThis & { __tsMasterCell?: SwrCell<MasterData> };
+
+/** Waktu baca tertua di antara range yang membentuk sebuah `MasterData` (cadangan Google lebih tua dari saat pemuatan). */
+const bornAt = new WeakMap<MasterData, number>();
+
+/** Daftar putih: hanya render halaman GET yang boleh basi. Di luar request atau bila ragu: segar. */
+async function requestMayBeStale(): Promise<boolean> {
+  try {
+    return staleAllowed(await headers());
+  } catch {
+    return false;
+  }
+}
 
 function cell(): SwrCell<MasterData> {
   return (store.__tsMasterCell ??= new SwrCell<MasterData>({
@@ -49,6 +63,8 @@ function cell(): SwrCell<MasterData> {
     staleMs: STALE_MS,
     load: (mode) => load(mode === "cold" ? TTL_MS : 0),
     scope: requestScope,
+    allowStale: requestMayBeStale,
+    bornAt: (data) => bornAt.get(data),
     background: runInBackground,
     onStale: markStale,
   }));
@@ -82,7 +98,8 @@ function requestScope(): object | undefined {
  */
 async function load(cacheMs: number): Promise<MasterData> {
   const t = getTransport();
-  const keep = { cacheMs };
+  let oldest = Infinity;
+  const keep = { cacheMs, onServed: (readAt: number) => { oldest = Math.min(oldest, readAt); } };
   const [pegawai, akun, kegiatan, libur, laporan] = await Promise.all([
     t.readRange(`'${TAB.pegawai}'!A${PEGAWAI_FIRST_ROW}:D${PEGAWAI_LAST_ROW}`, keep),
     t.readRange(`'${TAB.akun}'!A2:H`, keep),
@@ -145,7 +162,9 @@ async function load(cacheMs: number): Promise<MasterData> {
     if (group && typeof row[4] === "number") abk[group] = row[4];
   }
 
-  return { people, activities, holidays, abk, groups };
+  const data = { people, activities, holidays, abk, groups };
+  if (Number.isFinite(oldest)) bornAt.set(data, oldest);
+  return data;
 }
 
 export const roleLabelOf = (role: Role | null): string => (role ? ROLE_LABEL[role] : "—");

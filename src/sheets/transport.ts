@@ -21,6 +21,11 @@ export interface ReadOptions {
    * di latar; permintaan berikutnya menunggu penyegaran itu. Tanpa nilai ini, hasil yang melewati `cacheMs` ditunggu.
    */
   staleMs?: number;
+  /**
+   * Dipanggil sekali per baca dengan waktu pembacaan data yang benar-benar dikembalikan: sekarang bila baru dibaca,
+   * umur aslinya bila dari cache atau cadangan. Pemanggil memakainya supaya data cadangan tidak dianggap baru.
+   */
+  onServed?: (readAt: number) => void;
 }
 
 /**
