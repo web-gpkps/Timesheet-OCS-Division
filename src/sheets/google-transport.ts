@@ -11,6 +11,13 @@ export interface GoogleTransportConfig {
   privateKey: string;
 }
 
+const cells = (values: unknown[][] | null | undefined): CellValue[][] =>
+  (values ?? []).map((row) =>
+    row.map((cell) =>
+      typeof cell === "number" ? cell : cell === null || cell === undefined ? "" : String(cell),
+    ),
+  );
+
 /**
  * The real spreadsheet.
  *
@@ -42,11 +49,20 @@ export class GoogleSheetsTransport implements SheetsTransport {
       valueRenderOption: "UNFORMATTED_VALUE",
       dateTimeRenderOption: "SERIAL_NUMBER",
     });
-    return (response.data.values ?? []).map((row) =>
-      (row as unknown[]).map((cell) =>
-        typeof cell === "number" ? cell : cell === null || cell === undefined ? "" : String(cell),
-      ),
-    );
+    return cells(response.data.values);
+  }
+
+  /** Satu permintaan untuk semua range: Google menjawab `valueRanges` dengan urutan yang sama seperti `ranges`. */
+  async readRanges(ranges: readonly string[]): Promise<CellValue[][][]> {
+    if (ranges.length === 0) return [];
+    const response = await this.api.spreadsheets.values.batchGet({
+      spreadsheetId: this.spreadsheetId,
+      ranges: [...ranges],
+      valueRenderOption: "UNFORMATTED_VALUE",
+      dateTimeRenderOption: "SERIAL_NUMBER",
+    });
+    const valueRanges = response.data.valueRanges ?? [];
+    return ranges.map((_, index) => cells(valueRanges[index]?.values));
   }
 
   async writeRanges(updates: readonly RangeUpdate[]): Promise<void> {

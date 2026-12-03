@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CachingTransport } from "../../src/sheets/caching-transport";
+import { MemorySheetsTransport } from "../../src/sheets/memory-transport";
 import type { CellValue, RangeUpdate, SheetsTransport } from "../../src/sheets/transport";
 
 class Fake implements SheetsTransport {
@@ -40,12 +41,12 @@ describe("CachingTransport", () => {
     assert.equal(fake.reads, 1);
   });
 
-  it("penulisan membuang cache", async () => {
+  it("penulisan ke tab itu membuat baca berikutnya melihat data baru", async () => {
     const fake = new Fake();
     const c = new CachingTransport(fake);
-    assert.deepEqual(await c.readRange("x", { cacheMs: 60_000 }), [["a"]]);
-    await c.writeRanges([]);
-    assert.deepEqual(await c.readRange("x", { cacheMs: 60_000 }), [["b"]]);
+    assert.deepEqual(await c.readRange("x!A1:A", { cacheMs: 60_000 }), [["a"]]);
+    await c.writeRanges([{ range: "x!A1", values: [["b"]] }]);
+    assert.deepEqual(await c.readRange("x!A1:A", { cacheMs: 60_000 }), [["b"]]);
   });
 
   it("memakai cadangan saat Google menolak, tetapi tidak untuk pembacaan tanpa opsi", async () => {
@@ -73,5 +74,424 @@ describe("CachingTransport", () => {
     t = 61_000;
     await c.readRange("r0", { cacheMs: 0 });
     assert.equal(fake.reads, before + 1);
+  });
+});
+
+/** Transport tiruan yang mencatat panggilan ke "Google" dan bisa ditahan/digagalkan dari uji. */
+class Upstream implements SheetsTransport {
+  readonly memory: MemorySheetsTransport;
+  singles: string[] = [];
+  batches: string[][] = [];
+  writes = 0;
+  failWrite = false;
+  failRead = false;
+  hold: Promise<void> | null = null;
+  batchable = true;
+
+  constructor(initial: Record<string, CellValue[][]>) {
+    this.memory = new MemorySheetsTransport(initial);
+    this.readRanges = this.batchable ? this.batch.bind(this) : undefined;
+  }
+
+  readRanges?: (ranges: readonly string[]) => Promise<CellValue[][][]>;
+
+  private async gate(): Promise<void> {
+    if (this.failRead) throw Object.assign(new Error("quota"), { code: 429 });
+    // Hasil dibaca sebelum menunggu: pembacaan yang sudah berangkat melihat data saat itu.
+    await this.hold;
+  }
+
+  async readRange(range: string): Promise<CellValue[][]> {
+    this.singles.push(range);
+    const rows = await this.memory.readRange(range);
+    await this.gate();
+    return rows;
+  }
+
+  private async batch(ranges: readonly string[]): Promise<CellValue[][][]> {
+    this.batches.push([...ranges]);
+    const out = await Promise.all(ranges.map((r) => this.memory.readRange(r)));
+    await this.gate();
+    return out;
+  }
+
+  async writeRanges(updates: readonly RangeUpdate[]): Promise<void> {
+    this.writes++;
+    if (this.failWrite) throw new Error("write gagal");
+    await this.memory.writeRanges(updates);
+  }
+  async appendRows(tab: string, values: readonly CellValue[][]): Promise<void> {
+    this.writes++;
+    if (this.failWrite) throw new Error("write gagal");
+    await this.memory.appendRows(tab, values);
+  }
+  async clearRanges(ranges: readonly string[]): Promise<void> {
+    this.writes++;
+    if (this.failWrite) throw new Error("write gagal");
+    await this.memory.clearRanges(ranges);
+  }
+
+  get reads(): number {
+    return this.singles.length + this.batches.length;
+  }
+}
+
+const sheet = (): Record<string, CellValue[][]> => ({
+  A: [["h"], ["a1", "a2", "a3"], ["b1", "b2"]],
+  B: [["x"], ["y"]],
+  C: [["c1"]],
+});
+const A_RANGE = "'A'!A2:C";
+const B_RANGE = "'B'!A2:B";
+const C_RANGE = "'C'!A1:A";
+
+function deferred(): { promise: Promise<void>; release: () => void } {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => { release = resolve; });
+  return { promise, release };
+}
+
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+describe("CachingTransport: penggabungan baca", () => {
+  it("semua baca dalam satu tick menjadi satu panggilan upstream dengan urutan sesuai permintaan", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    const [c1, a1, b1] = await Promise.all([c.readRange(C_RANGE), c.readRange(A_RANGE), c.readRange(B_RANGE)]);
+    assert.deepEqual(up.batches, [[C_RANGE, A_RANGE, B_RANGE]]);
+    assert.equal(up.singles.length, 0);
+    assert.deepEqual(c1, [["c1"]]);
+    assert.deepEqual(a1, [["a1", "a2", "a3"], ["b1", "b2"]]);
+    assert.deepEqual(b1, [["y"]]);
+    assert.equal(c.recentUpstreamReads, 1, "satu batch dihitung satu baca");
+  });
+
+  it("satu range saja memakai readRange biasa", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    await c.readRange(A_RANGE);
+    assert.deepEqual(up.singles, [A_RANGE]);
+    assert.equal(up.batches.length, 0);
+  });
+
+  it("range yang sama dalam satu tick dikirim sekali (single-flight)", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    const results = await Promise.all([c.readRange(A_RANGE), c.readRange(B_RANGE), c.readRange(A_RANGE)]);
+    assert.deepEqual(up.batches, [[A_RANGE, B_RANGE]]);
+    assert.deepEqual(results[0], results[2]);
+  });
+
+  it("baca di tick berikutnya menjadi batch tersendiri", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    await c.readRange(A_RANGE);
+    await Promise.all([c.readRange(B_RANGE), c.readRange(C_RANGE)]);
+    assert.deepEqual(up.singles, [A_RANGE]);
+    assert.deepEqual(up.batches, [[B_RANGE, C_RANGE]]);
+  });
+
+  it("galat batch diteruskan ke semua pemanggil", async () => {
+    const up = new Upstream(sheet());
+    up.failRead = true;
+    const c = new CachingTransport(up);
+    const results = await Promise.allSettled([c.readRange(A_RANGE), c.readRange(B_RANGE), c.readRange(C_RANGE)]);
+    assert.deepEqual(results.map((r) => r.status), ["rejected", "rejected", "rejected"]);
+    up.failRead = false;
+    assert.deepEqual(await c.readRange(B_RANGE), [["y"]], "sesudah gagal, baca berikutnya berangkat lagi");
+  });
+
+  it("galat batch: pembaca halaman memakai cadangan masing-masing", async () => {
+    let t = 0;
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up, { now: () => t });
+    await Promise.all([c.readRange(A_RANGE, { cacheMs: 0 }), c.readRange(B_RANGE, { cacheMs: 0 })]);
+    up.failRead = true;
+    t = 30_000;
+    const [a, b] = await Promise.all([c.readRange(A_RANGE, { cacheMs: 0 }), c.readRange(B_RANGE, { cacheMs: 0 })]);
+    assert.deepEqual(a, [["a1", "a2", "a3"], ["b1", "b2"]]);
+    assert.deepEqual(b, [["y"]]);
+  });
+
+  it("transport tanpa readRanges: tiap range dibaca sendiri dan dihitung sendiri", async () => {
+    const up = new Upstream(sheet());
+    up.readRanges = undefined;
+    const c = new CachingTransport(up);
+    await Promise.all([c.readRange(A_RANGE), c.readRange(B_RANGE)]);
+    assert.deepEqual(up.singles.sort(), [A_RANGE, B_RANGE].sort());
+    assert.equal(c.recentUpstreamReads, 2);
+  });
+});
+
+describe("CachingTransport: stale-while-revalidate", () => {
+  const OPTIONS = { cacheMs: 10_000, staleMs: 600_000 };
+
+  function build() {
+    let t = 0;
+    const up = new Upstream(sheet());
+    const background: Promise<unknown>[] = [];
+    let stale = 0;
+    const c = new CachingTransport(up, {
+      now: () => t,
+      background: (task) => { background.push(task); },
+      onStale: () => { stale++; },
+    });
+    return { up, c, background, staleCount: () => stale, at: (ms: number) => { t = ms; } };
+  }
+
+  it("segar: di bawah cacheMs dipakai tanpa ke Google", async () => {
+    const { up, c, at, staleCount } = build();
+    await c.readRange(A_RANGE, OPTIONS);
+    at(9_999);
+    await c.readRange(A_RANGE, OPTIONS);
+    assert.equal(up.reads, 1);
+    assert.equal(staleCount(), 0);
+  });
+
+  it("basi: cache dikembalikan seketika, satu penyegaran latar berangkat, dan ditandai basi", async () => {
+    const { up, c, at, background, staleCount } = build();
+    await c.readRange(A_RANGE, OPTIONS);
+    await up.memory.writeRanges([{ range: "'A'!A2", values: [["dari instance lain"]] }]);
+    at(60_000);
+    const hold = deferred();
+    up.hold = hold.promise;
+
+    const answer = await c.readRange(A_RANGE, OPTIONS); // tidak menunggu `hold`
+    assert.deepEqual(answer[0], ["a1", "a2", "a3"], "data lama dikembalikan seketika");
+    assert.equal(staleCount(), 1);
+    assert.equal(background.length, 1, "penyegaran dititipkan ke background");
+    await settle();
+    assert.equal(up.reads, 2, "satu penyegaran berangkat");
+
+    hold.release();
+    await background[0];
+    at(61_000);
+    assert.deepEqual((await c.readRange(A_RANGE, OPTIONS))[0], ["dari instance lain", "a2", "a3"], "hasil penyegaran tersimpan");
+    assert.equal(up.reads, 2);
+  });
+
+  it("permintaan kedua saat penyegaran berjalan menunggu penyegaran itu, bukan menerima data basi lagi", async () => {
+    const { up, c, at, background, staleCount } = build();
+    await c.readRange(A_RANGE, OPTIONS);
+    await up.memory.writeRanges([{ range: "'A'!A2", values: [["baru"]] }]);
+    at(60_000);
+    const hold = deferred();
+    up.hold = hold.promise;
+
+    await c.readRange(A_RANGE, OPTIONS); // memulai penyegaran
+    let second: CellValue[][] | undefined;
+    const waiting = c.readRange(A_RANGE, OPTIONS).then((rows) => { second = rows; });
+    await settle();
+    assert.equal(second, undefined, "masih menunggu");
+    hold.release();
+    await waiting;
+    assert.deepEqual(second![0], ["baru", "a2", "a3"]);
+    assert.equal(up.reads, 2, "tetap satu penyegaran");
+    assert.equal(staleCount(), 1, "permintaan kedua tidak ditandai basi");
+    await background[0];
+  });
+
+  it("di atas staleMs: menunggu baca seperti biasa", async () => {
+    const { up, c, at, staleCount } = build();
+    await c.readRange(A_RANGE, OPTIONS);
+    await up.memory.writeRanges([{ range: "'A'!A2", values: [["baru"]] }]);
+    at(600_001);
+    const rows = await c.readRange(A_RANGE, OPTIONS);
+    assert.deepEqual(rows[0], ["baru", "a2", "a3"]);
+    assert.equal(staleCount(), 0);
+  });
+
+  it("tanpa cache: menunggu baca dan tidak ditandai basi", async () => {
+    const { up, c, staleCount } = build();
+    assert.deepEqual(await c.readRange(B_RANGE, OPTIONS), [["y"]]);
+    assert.equal(up.reads, 1);
+    assert.equal(staleCount(), 0);
+  });
+
+  it("tanpa staleMs perilaku lama: di atas cacheMs menunggu baca", async () => {
+    const { up, c, at, staleCount } = build();
+    await c.readRange(A_RANGE, { cacheMs: 10_000 });
+    await up.memory.writeRanges([{ range: "'A'!A2", values: [["baru"]] }]);
+    at(20_000);
+    assert.deepEqual((await c.readRange(A_RANGE, { cacheMs: 10_000 }))[0], ["baru", "a2", "a3"]);
+    assert.equal(staleCount(), 0);
+  });
+
+  it("baca tanpa opsi tidak pernah basi, walau ada cache di jendela basi", async () => {
+    const { up, c, at } = build();
+    await c.readRange(A_RANGE, OPTIONS);
+    await up.memory.writeRanges([{ range: "'A'!A2", values: [["baru"]] }]);
+    at(60_000);
+    assert.deepEqual((await c.readRange(A_RANGE))[0], ["baru", "a2", "a3"]);
+  });
+
+  it("penyegaran latar yang gagal tidak menjadi galat tak tertangani dan cache lama tetap dipakai", async () => {
+    const { up, c, at, background } = build();
+    await c.readRange(A_RANGE, OPTIONS);
+    at(60_000);
+    up.failRead = true;
+    assert.deepEqual((await c.readRange(A_RANGE, OPTIONS))[0], ["a1", "a2", "a3"]);
+    await background[0]; // tidak menolak
+    up.failRead = false;
+    at(61_000);
+    assert.deepEqual((await c.readRange(A_RANGE, OPTIONS))[0], ["a1", "a2", "a3"], "masih di jendela basi: dilayani cache lagi");
+  });
+
+  it("penyegaran basi dari beberapa range dalam satu tick menjadi satu batch", async () => {
+    const { up, c, at } = build();
+    await Promise.all([c.readRange(A_RANGE, OPTIONS), c.readRange(B_RANGE, OPTIONS), c.readRange(C_RANGE, OPTIONS)]);
+    at(60_000);
+    await Promise.all([c.readRange(A_RANGE, OPTIONS), c.readRange(B_RANGE, OPTIONS), c.readRange(C_RANGE, OPTIONS)]);
+    await settle();
+    assert.equal(up.batches.length, 2, "baca awal 1 batch + penyegaran 1 batch");
+    assert.equal(up.singles.length, 0);
+  });
+});
+
+describe("CachingTransport: invalidasi per tab dan write-through", () => {
+  const OPTIONS = { cacheMs: 600_000 };
+
+  it("menulis ke satu tab tidak membuang cache tab lain", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    await Promise.all([c.readRange(A_RANGE, OPTIONS), c.readRange(B_RANGE, OPTIONS)]);
+    await c.writeRanges([{ range: "'A'!A2", values: [["baru"]] }]);
+    await c.appendRows("A", [["z"]]);
+    const before = up.reads;
+    assert.deepEqual(await c.readRange(B_RANGE, OPTIONS), [["y"]]);
+    assert.equal(up.reads, before, "tab B tetap dari cache");
+  });
+
+  it("writeRanges yang berhasil menambal cache tab itu tanpa baca ulang", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    await c.readRange(A_RANGE, OPTIONS);
+    const before = up.reads;
+    await c.writeRanges([
+      { range: "'A'!B2:C2", values: [["B", "C"]] },
+      { range: "'A'!A4:B4", values: [["n1", "n2"]] },
+    ]);
+    assert.deepEqual(await c.readRange(A_RANGE, OPTIONS), [["a1", "B", "C"], ["b1", "b2"], ["n1", "n2"]]);
+    assert.equal(up.reads, before);
+    assert.deepEqual(await up.memory.readRange(A_RANGE), await c.readRange(A_RANGE, OPTIONS), "sama dengan isi sheet sesungguhnya");
+  });
+
+  it("tambalan mengikuti semantik sheet: sel kosong di ujung baris dipangkas, baris kosong di akhir dibuang", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    await c.readRange(A_RANGE, OPTIONS);
+    await c.writeRanges([
+      { range: "'A'!C2", values: [[""]] },
+      { range: "'A'!A3:B3", values: [["", ""]] },
+    ]);
+    assert.deepEqual(await c.readRange(A_RANGE, OPTIONS), [["a1", "a2"]]);
+    assert.deepEqual(await up.memory.readRange(A_RANGE), await c.readRange(A_RANGE, OPTIONS));
+  });
+
+  it("tambalan hanya menyentuh sel di dalam jendela range yang tersimpan", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    await c.readRange("'A'!B2:B3", OPTIONS);
+    await c.writeRanges([{ range: "'A'!A2:C2", values: [["x", "y", "z"]] }]);
+    assert.deepEqual(await c.readRange("'A'!B2:B3", OPTIONS), [["y"], ["b2"]]);
+    assert.deepEqual(await up.memory.readRange("'A'!B2:B3"), await c.readRange("'A'!B2:B3", OPTIONS));
+  });
+
+  it("clearRanges yang berhasil menambal cache, termasuk memangkas", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    await c.readRange(A_RANGE, OPTIONS);
+    const before = up.reads;
+    await c.clearRanges(["'A'!B2:C2", "'A'!A3:B3"]);
+    assert.deepEqual(await c.readRange(A_RANGE, OPTIONS), [["a1"]]);
+    assert.equal(up.reads, before);
+    assert.deepEqual(await up.memory.readRange(A_RANGE), await c.readRange(A_RANGE, OPTIONS));
+  });
+
+  it("appendRows membuang cache tab itu saja", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    await Promise.all([c.readRange(A_RANGE, OPTIONS), c.readRange(B_RANGE, OPTIONS)]);
+    await c.appendRows("A", [["baru"]]);
+    const before = up.reads;
+    const rows = await c.readRange(A_RANGE, OPTIONS);
+    assert.equal(up.reads, before + 1, "tab A dibaca ulang");
+    assert.deepEqual(rows[rows.length - 1], ["baru"]);
+    await c.readRange(B_RANGE, OPTIONS);
+    assert.equal(up.reads, before + 1, "tab B tidak");
+  });
+
+  it("baca yang berangkat sebelum penulisan tidak disimpan sesudahnya", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    const hold = deferred();
+    up.hold = hold.promise;
+    const early = c.readRange(A_RANGE, OPTIONS); // data lama ikut berangkat
+    await settle();
+    up.hold = null;
+    await c.writeRanges([{ range: "'A'!A2", values: [["baru"]] }]);
+    hold.release();
+    await early;
+    const rows = await c.readRange(A_RANGE, OPTIONS);
+    assert.deepEqual(rows[0], ["baru", "a2", "a3"], "hasil lama tidak menimpa data sesudah tulis");
+  });
+
+  it("baca yang berangkat selama penulisan juga tidak disimpan", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    const hold = deferred();
+    const inner = up.memory.writeRanges.bind(up.memory);
+    up.memory.writeRanges = async (u) => { await hold.promise; await inner(u); };
+    const writing = c.writeRanges([{ range: "'A'!A2", values: [["baru"]] }]);
+    await settle();
+    const during = await c.readRange(A_RANGE, OPTIONS); // membaca data sebelum tulis selesai
+    assert.deepEqual(during[0], ["a1", "a2", "a3"]);
+    hold.release();
+    await writing;
+    assert.deepEqual((await c.readRange(A_RANGE, OPTIONS))[0], ["baru", "a2", "a3"]);
+  });
+
+  it("pembaca sesudah penulisan tidak ikut membaca yang sudah berangkat sebelumnya", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    const hold = deferred();
+    up.hold = hold.promise;
+    const early = c.readRange(A_RANGE);
+    await settle();
+    up.hold = null;
+    await c.writeRanges([{ range: "'A'!A2", values: [["baru"]] }]);
+    const late = await c.readRange(A_RANGE);
+    assert.deepEqual(late[0], ["baru", "a2", "a3"]);
+    hold.release();
+    assert.deepEqual((await early)[0], ["a1", "a2", "a3"]);
+  });
+
+  it("penulisan yang gagal membuang cache tab itu dan melempar galatnya", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    await Promise.all([c.readRange(A_RANGE, OPTIONS), c.readRange(B_RANGE, OPTIONS)]);
+    up.failWrite = true;
+    await assert.rejects(c.writeRanges([{ range: "'A'!A2", values: [["x"]] }]), /write gagal/);
+    up.failWrite = false;
+    const before = up.reads;
+    await c.readRange(A_RANGE, OPTIONS);
+    assert.equal(up.reads, before + 1, "tab A dibaca ulang");
+    await c.readRange(B_RANGE, OPTIONS);
+    assert.equal(up.reads, before + 1, "tab B tetap dari cache");
+  });
+
+  it("tulis lintas tab menyentuh kedua tab dan tidak yang lain", async () => {
+    const up = new Upstream(sheet());
+    const c = new CachingTransport(up);
+    await Promise.all([c.readRange(A_RANGE, OPTIONS), c.readRange(B_RANGE, OPTIONS), c.readRange(C_RANGE, OPTIONS)]);
+    await c.writeRanges([
+      { range: "'A'!A2", values: [["a"]] },
+      { range: "'B'!A2", values: [["b"]] },
+    ]);
+    const before = up.reads;
+    assert.deepEqual((await c.readRange(A_RANGE, OPTIONS))[0], ["a", "a2", "a3"]);
+    assert.deepEqual(await c.readRange(B_RANGE, OPTIONS), [["b"]]);
+    assert.deepEqual(await c.readRange(C_RANGE, OPTIONS), [["c1"]]);
+    assert.equal(up.reads, before, "semuanya dari cache");
   });
 });

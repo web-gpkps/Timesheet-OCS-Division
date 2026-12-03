@@ -54,6 +54,10 @@ export class MemorySheetsTransport implements SheetsTransport {
     return out;
   }
 
+  async readRanges(ranges: readonly string[]): Promise<CellValue[][][]> {
+    return Promise.all(ranges.map((range) => this.readRange(range)));
+  }
+
   async writeRanges(updates: readonly RangeUpdate[]): Promise<void> {
     for (const update of updates) {
       const r = parseRange(update.range);

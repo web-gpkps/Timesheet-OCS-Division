@@ -16,6 +16,11 @@ export interface RangeUpdate {
 export interface ReadOptions {
   /** Boleh memakai hasil yang lebih muda dari ini (ms); 0 = selalu baca, tetapi boleh pakai cadangan bila Google gagal. */
   cacheMs: number;
+  /**
+   * Hasil yang lebih tua dari `cacheMs` tetapi lebih muda dari ini (ms) dikembalikan seketika sambil disegarkan
+   * di latar; permintaan berikutnya menunggu penyegaran itu. Tanpa nilai ini, hasil yang melewati `cacheMs` ditunggu.
+   */
+  staleMs?: number;
 }
 
 export interface SheetsTransport {
@@ -24,6 +29,8 @@ export interface SheetsTransport {
    * trimmed of trailing blanks, and trailing blank rows are omitted.
    */
   readRange(range: string, options?: ReadOptions): Promise<CellValue[][]>;
+  /** Beberapa range dalam satu panggilan; hasilnya berurutan seperti `ranges`. Opsional: tanpa ini pemanggil membaca satu per satu. */
+  readRanges?(ranges: readonly string[]): Promise<CellValue[][][]>;
   /** Write several disjoint ranges in one call, leaving every other cell untouched. */
   writeRanges(updates: readonly RangeUpdate[]): Promise<void>;
   /** Add rows after the last populated row of the table starting at `A1` of `tab`. */
