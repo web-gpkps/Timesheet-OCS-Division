@@ -45,6 +45,11 @@ async function load(options?: ReadOptions): Promise<Positioned[]> {
 
 export const readTodos = cache(async (): Promise<Todo[]> => (await load({ cacheMs: 10_000 })).map((p) => p.todo));
 
+/** Fresh read, for decisions that delete data (never the cached `readTodos`). */
+export async function readTodosFresh(): Promise<Todo[]> {
+  return (await load()).map((p) => p.todo);
+}
+
 const newId = (): string => `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 
 export async function createTodo(

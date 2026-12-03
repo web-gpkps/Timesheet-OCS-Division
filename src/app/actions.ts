@@ -87,9 +87,9 @@ export async function logoutAction(): Promise<void> {
 export async function changePinAction(current: string, next: string): Promise<ActionResult> {
   const user = await requireUser({ allowPinChange: true });
   return guarded(async () => {
-    if (!(await verifyCurrentPin(user.name, current))) return failure("PIN saat ini salah.", "current");
+    if (!(await verifyCurrentPin(user.name, current))) return failure("Kata sandi saat ini salah.", "current");
     if (!PIN_PATTERN.test(next)) return failure("Kata sandi baru harus 6–64 karakter tanpa spasi.", "next");
-    if (next === current) return failure("PIN baru harus berbeda dari PIN saat ini.", "next");
+    if (next === current) return failure("Kata sandi baru harus berbeda dari kata sandi saat ini.", "next");
     const result = await setPin(user.name, user.name, next, false);
     if (!result.ok) return failure(result.error, "next");
     refresh();
@@ -169,7 +169,7 @@ export async function addEvidenceLinkAction(id: string, link: string): Promise<A
   const user = await requireUser();
   if (typeof id !== "string" || typeof link !== "string") return failure("Data tidak valid.");
   return guarded(async () => {
-    const result = await appendEvidenceLink(user, id, link.slice(0, 2000));
+    const result = await appendEvidenceLink(user, id, link);
     if (!result.ok) return result;
     refresh();
     return { ok: true as const };
@@ -204,7 +204,7 @@ export async function cancelTodoAction(id: string): Promise<ActionResult> {
 // ── Pengaturan (managers only) ────────────────────────────────────────────
 
 function adminResult(result: AdminResult): ActionResult {
-  if (!result.ok) return failure(result.error);
+  if (!result.ok) return failure(result.error, result.field);
   refresh();
   return { ok: true };
 }
@@ -218,7 +218,7 @@ export async function savePersonAction(raw: {
   active: boolean;
 }): Promise<ActionResult> {
   const user = await requireAdmin();
-  if (!(raw.role in ROLE_LABEL)) return failure("Peran tidak valid.");
+  if (!(raw.role in ROLE_LABEL)) return failure("Peran tidak valid.", "role");
   return guarded(async () =>
     adminResult(
       await savePerson(user.name, {
@@ -240,10 +240,10 @@ export async function resetPinAction(target: string, pin: string): Promise<Actio
     const master = await readMaster();
     const person = master.people.find((p) => p.name === target);
     if (!person) return failure("Pegawai tidak ditemukan.");
-    if (!person.role) return failure("Simpan peran pegawai ini dulu sebelum mengatur PIN.");
+    if (!person.role) return failure("Simpan peran pegawai ini dulu sebelum mengatur kata sandi.");
     // Another manager's PIN is theirs alone; resetting it would be a way to become them.
     if (isManager(person.role) && person.name !== user.name) {
-      return failure("PIN Division Head / Admin Analyst hanya bisa diganti oleh pemiliknya sendiri.");
+      return failure("Kata sandi Division Head / Admin Analyst hanya bisa diganti oleh pemiliknya sendiri.");
     }
     // A PIN someone else chose must be replaced by the owner at first login.
     const result = await setPin(user.name, target, pin, person.name !== user.name);

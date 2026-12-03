@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  checkEvidenceLink,
   evidenceFileName,
   matchesEvidenceSignature,
   safeUrl,
@@ -70,4 +71,19 @@ test("memory sheet writes only the cells it is given and trims blanks on read", 
   assert.deepEqual(await t.readRange("'Input Harian'!A5:U3004"), []);
   await t.appendRows("Log", [["a"], ["b"]]);
   assert.deepEqual(await t.readRange("Log!A1:A"), [["a"], ["b"]]);
+});
+
+test("R19: a link over 2000 characters is refused as a link error, never cut short", () => {
+  const base = "https://example.com/";
+  const exact = base + "a".repeat(2000 - base.length);
+  const ok = checkEvidenceLink(exact);
+  assert.equal(ok.ok, true);
+  if (ok.ok) assert.equal(ok.value, exact);
+  const tooLong = checkEvidenceLink(exact + "a");
+  assert.equal(tooLong.ok, false);
+  if (!tooLong.ok) assert.match(tooLong.error, /2000/);
+  assert.equal(checkEvidenceLink("ftp://example.com/x").ok, false);
+  assert.equal(checkEvidenceLink("bukan link").ok, false);
+  const padded = checkEvidenceLink("  https://example.com/a  ");
+  assert.equal(padded.ok && padded.value, "https://example.com/a");
 });

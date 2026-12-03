@@ -31,8 +31,11 @@ export async function logAction(
   }
 }
 
+/** Same short page cache as the other tabs; every write through the app drops it. */
+const LOG_READ_CACHE_MS = 10_000;
+
 export async function readLog(limit = 150): Promise<LogLine[]> {
-  const rows = await getTransport().readRange(`'${TAB.log}'!A2:E`);
+  const rows = await getTransport().readRange(`'${TAB.log}'!A2:E`, { cacheMs: LOG_READ_CACHE_MS });
   return rows
     .slice(-limit)
     .reverse()

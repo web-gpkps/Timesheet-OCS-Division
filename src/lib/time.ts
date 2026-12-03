@@ -69,12 +69,16 @@ export function durationHours(startSecs: number, endSecs: number): number {
   return Math.round((span / 3600) * 100) / 100;
 }
 
+/** One format everywhere: `1 j 30 mnt`, `2 j`, `30 mnt`, `< 1 mnt`, `0 mnt`. */
 export function formatHours(hours: number): string {
-  const totalMinutes = Math.round(hours * 60);
+  const seconds = Math.round(hours * 3600);
+  if (seconds <= 0) return "0 mnt";
+  if (seconds < 60) return "< 1 mnt";
+  const totalMinutes = Math.round(seconds / 60);
   const h = Math.floor(totalMinutes / 60);
   const m = totalMinutes % 60;
   if (h === 0) return `${m} mnt`;
-  return m === 0 ? `${h} jam` : `${h} j ${m} m`;
+  return m === 0 ? `${h} j` : `${h} j ${m} mnt`;
 }
 
 export function formatElapsed(ms: number): string {
