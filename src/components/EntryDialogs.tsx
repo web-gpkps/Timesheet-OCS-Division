@@ -212,9 +212,12 @@ type EvidenceTab = "link" | "photo" | "document";
 export function EvidenceDialog({
   entry,
   onClose,
+  onUploaded,
 }: {
   entry: EntryRow | null;
   onClose: () => void;
+  /** The saved link, shown at once: the page refresh may be served from a stale read. */
+  onUploaded?: (entryId: string, url: string) => void;
 }) {
   const link = useRunner();
   const [tab, setTab] = useState<EvidenceTab>("link");
@@ -236,12 +239,13 @@ export function EvidenceDialog({
     setUploadError("");
     setProgress(0);
     try {
-      await uploadEvidence({
+      const { url: saved } = await uploadEvidence({
         endpoint: `/api/evidence/${encodeURIComponent(entry.id)}`,
         file,
         kind: tab as EvidenceKind,
         onProgress: setProgress,
       });
+      onUploaded?.(entry.id, saved);
       setUploaded(true);
       setFile(null);
       if (input.current) input.current.value = "";
@@ -281,7 +285,7 @@ export function EvidenceDialog({
       {tab === "link" ? (
         <>
           <Field label="Alamat link (https://…)" error={link.errors.link ?? link.errors.form}>
-            <input type="url" value={url} placeholder="https://drive.google.com/…" onChange={(e) => setUrl(e.target.value)} />
+            <input key="link" type="url" value={url} placeholder="https://drive.google.com/…" onChange={(e) => setUrl(e.target.value)} />
           </Field>
           <button
             className="btn go"
@@ -298,6 +302,7 @@ export function EvidenceDialog({
             hint="Maksimal 100 MB. File disimpan di Google Drive tim OCS."
           >
             <input
+              key={tab}
               ref={input}
               type="file"
               accept={tab === "photo" ? PHOTO_ACCEPT : DOCUMENT_ACCEPT}

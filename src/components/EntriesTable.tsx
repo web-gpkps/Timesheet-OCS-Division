@@ -39,12 +39,18 @@ export function EntriesTable({
   const [creating, setCreating] = useState(false);
   const [evidenceId, setEvidenceId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // Links this browser just uploaded, until the server's data includes them.
+  const [uploadedLinks, setUploadedLinks] = useState<Record<string, string[]>>({});
 
   useEffect(() => {
     if (requestEdit) setEditingId(requestEdit.id);
   }, [requestEdit]);
 
-  const byId = (id: string | null) => entries.find((e) => e.id === id) ?? null;
+  const rows = entries.map((e) => {
+    const extra = (uploadedLinks[e.id] ?? []).filter((l) => !e.links.includes(l));
+    return extra.length === 0 ? e : { ...e, links: [...e.links, ...extra] };
+  });
+  const byId = (id: string | null) => rows.find((e) => e.id === id) ?? null;
   const canChange = (e: EntryRow) => canEditAll || e.name === viewerName;
 
   return (
@@ -54,7 +60,7 @@ export function EntriesTable({
           <button className="btn small" onClick={() => setCreating(true)}>Isi pekerjaan terlewat</button>
         </div>
       )}
-      {entries.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="empty">
           <b>{emptyTitle}</b>
           {emptyHint}
@@ -75,7 +81,7 @@ export function EntriesTable({
               </tr>
             </thead>
             <tbody>
-              {entries.map((e) => (
+              {rows.map((e) => (
                 <tr key={e.id} className={e.running ? "running" : undefined}>
                   {showDate && <td>{formatDateShort(e.date)}</td>}
                   {showPerson && <td>{e.name}</td>}
@@ -131,7 +137,13 @@ export function EntriesTable({
         peopleChoices={canEditAll ? editableNames : []}
         defaultName={viewerName}
       />
-      <EvidenceDialog entry={byId(evidenceId)} onClose={() => setEvidenceId(null)} />
+      <EvidenceDialog
+        entry={byId(evidenceId)}
+        onClose={() => setEvidenceId(null)}
+        onUploaded={(id, url) =>
+          setUploadedLinks((all) => ({ ...all, [id]: [...(all[id] ?? []), url] }))
+        }
+      />
       <DeleteEntryDialog entry={byId(deletingId)} onClose={() => setDeletingId(null)} />
     </>
   );

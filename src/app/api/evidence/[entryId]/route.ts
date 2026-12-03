@@ -8,6 +8,7 @@ import {
   evidenceUploadStatus,
   startEvidenceUploadSession,
 } from "@/drive/evidence";
+import { completeOfflineUpload, deleteOfflineFile, startOfflineUploadSession } from "@/drive/offline-evidence";
 import { getUser } from "@/lib/auth";
 import { sameOrigin } from "@/lib/security";
 import { isMemoryTransport } from "@/sheets";
@@ -23,12 +24,8 @@ function unavailable(request: Request): Response | null {
   if (!sameOrigin(request)) {
     return Response.json({ error: "Permintaan upload tidak valid." }, { status: 403 });
   }
-  if (isMemoryTransport()) {
-    return Response.json(
-      { error: "Upload ke Google Drive tidak tersedia pada mode offline. Gunakan Link evidence." },
-      { status: 503 },
-    );
-  }
+  // Offline mode uploads to an in-memory stand-in for Drive (src/drive/offline-evidence.ts).
+  if (isMemoryTransport()) return null;
   const status = evidenceUploadStatus();
   if (!status.ready) {
     console.error(`Upload evidence belum dikonfigurasi. Kurang: ${status.missing.join(", ")}`);
@@ -79,12 +76,11 @@ export async function POST(request: Request, context: Context) {
     const invalid = validateEvidenceMetadata({ name, type, size }, kind);
     if (invalid) return Response.json({ error: invalid }, { status: 400 });
 
-    const session = await startEvidenceUploadSession(
-      { name, type, size },
-      kind,
-      { id: auth.entry.id, date: auth.entry.date, name: auth.entry.name, activity: auth.entry.activity },
-      request.headers.get("origin")!,
-    );
+    const target = { id: auth.entry.id, date: auth.entry.date, name: auth.entry.name, activity: auth.entry.activity };
+    const origin = request.headers.get("origin")!;
+    const session = isMemoryTransport()
+      ? startOfflineUploadSession({ name, type, size }, kind, target, origin)
+      : await startEvidenceUploadSession({ name, type, size }, kind, target, origin);
     return Response.json(session);
   } catch (error) {
     console.error("Evidence: gagal memulai sesi upload", error);
@@ -108,13 +104,17 @@ export async function PATCH(request: Request, context: Context) {
       return Response.json({ error: "Konfirmasi upload tidak valid." }, { status: 400 });
     }
 
-    const uploaded = await completeEvidenceUpload(body.fileId, body.nonce, kind, auth.entry.id);
+    const offline = isMemoryTransport();
+    const uploaded = offline
+      ? completeOfflineUpload(body.fileId, body.nonce, kind, auth.entry.id, request.headers.get("origin")!)
+      : await completeEvidenceUpload(body.fileId, body.nonce, kind, auth.entry.id);
     const saved = await appendEvidenceLink(auth.user, auth.entry.id, uploaded.webViewLink);
     if (!saved.ok) {
       // The file is in Drive but its link never reached the sheet: remove it rather than
       // leave an orphan nobody can find.
       if (!uploaded.reused) {
-        await deleteEvidenceFile(uploaded.fileId).catch((e) =>
+        if (offline) deleteOfflineFile(uploaded.fileId);
+        else await deleteEvidenceFile(uploaded.fileId).catch((e) =>
           console.error(`Gagal membatalkan file yatim ${uploaded.fileId}`, e),
         );
       }
@@ -135,7 +135,7 @@ export async function PATCH(request: Request, context: Context) {
 function failure(error: unknown): Response {
   const message = error instanceof Error ? error.message : String(error);
   const safe = [
-    /^Otorisasi Google Drive/, /^Konfigurasi OAuth Google Drive/, /^Kuota penyimpanan/,
+    /^Otorisasi Google Drive/, /^Akun Google Drive yang diotorisasi/, /^Konfigurasi OAuth Google Drive/, /^Kuota penyimpanan/,
     /^Google Drive tidak merespons/, /^Sesi upload evidence/, /^Ukuran file evidence/, /^Isi file tidak sesuai/,
     /^Foto harus/, /^Dokumen harus/, /^Tipe file/,
   ].some((p) => p.test(message));
