@@ -139,7 +139,7 @@ export function checkEvidenceLink(raw: string): LinkCheck {
   const link = safeUrl(raw.trim());
   if (!link) return { ok: false, error: "Link harus berupa URL http atau https yang valid." };
   if (link.length > MAX_LINK_LENGTH) {
-    return { ok: false, error: `Link terlalu panjang (maksimal ${MAX_LINK_LENGTH} karakter).` };
+    return { ok: false, error: `Link terlalu panjang (maksimal ${MAX_LINK_LENGTH} karakter setelah huruf khusus dan spasi dikodekan). Pendekkan link atau pakai link Drive.` };
   }
   return { ok: true, value: link };
 }
