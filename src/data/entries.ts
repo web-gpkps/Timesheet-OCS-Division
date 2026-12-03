@@ -31,7 +31,7 @@ import { INPUT_FIRST_ROW, INPUT_LAST_ROW, TAB } from "@/sheets/config";
 import { PAGE_READ, type CellValue, type RangeUpdate, type ReadOptions } from "@/sheets/transport";
 import { logAction, stamp } from "./log";
 import { readMaster } from "./master";
-import { markTodoRunning, markTodoDone, markTodoOpen } from "./todos";
+import { loadTodosEarly, markTodoRunning, markTodoDone, markTodoOpen } from "./todos";
 
 export type Result<T = void> =
   | { ok: true; value: T }
@@ -291,6 +291,7 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
 /** Klik Selesai: end time and duration come from the server clock. */
 export function finishEntry(user: SessionUser, id: string, input: FinishInput): Promise<Result> {
   return serialized(async () => {
+    const todos = loadTodosEarly(); // sama tick dengan baca entri: satu batchGet
     const { entries } = await loadRows();
     const entry = findById(entries, id);
     if (!entry) return fail("Pekerjaan tidak ditemukan.");
@@ -317,7 +318,7 @@ export function finishEntry(user: SessionUser, id: string, input: FinishInput): 
     };
     await getTransport().writeRanges(entryUpdates({ ...updated, id: entry.id }, entry.row));
     await alongsideLog([
-      input.status === "Selesai" ? markTodoDone(entry.id) : markTodoOpen(entry.id),
+      input.status === "Selesai" ? markTodoDone(entry.id, todos) : markTodoOpen(entry.id, todos),
       logAction(user.name, "Selesai", entry.id, `${updated.hours} jam, ${input.status}`),
     ]);
     return { ok: true, value: undefined };

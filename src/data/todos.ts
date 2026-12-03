@@ -91,13 +91,24 @@ export async function markTodoRunning(todoId: string, owner: string, entryId: st
   }
 }
 
-export async function markTodoDone(entryId: string): Promise<void> {
-  const found = (await load()).find((p) => p.todo.entryId === entryId);
+/**
+ * Baca segar daftar rencana lebih awal, bersamaan dengan baca entri (satu `batchGet`), supaya
+ * `markTodoDone` tidak menambah satu putaran baca sesudah menulis. Galatnya muncul di pemakai
+ * yang menunggunya; bila tidak dipakai (jalur gagal), tidak menjadi galat tak tertangani.
+ */
+export function loadTodosEarly(): Promise<Positioned[]> {
+  const early = load();
+  early.catch(() => undefined);
+  return early;
+}
+
+export async function markTodoDone(entryId: string, early?: Promise<Positioned[]>): Promise<void> {
+  const found = (await (early ?? load())).find((p) => p.todo.entryId === entryId);
   if (found) await setStatus(found.row, "Selesai", entryId);
 }
 
 /** Work paused or its entry removed: the plan goes back on the list so it can be restarted. */
-export async function markTodoOpen(entryId: string): Promise<void> {
-  const found = (await load()).find((p) => p.todo.entryId === entryId);
+export async function markTodoOpen(entryId: string, early?: Promise<Positioned[]>): Promise<void> {
+  const found = (await (early ?? load())).find((p) => p.todo.entryId === entryId);
   if (found && found.todo.status !== "Batal") await setStatus(found.row, "Belum", "");
 }

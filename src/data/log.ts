@@ -2,7 +2,7 @@ import "server-only";
 
 import type { LogLine } from "@/domain/types";
 import { jakartaNow } from "@/lib/time";
-import { getTransport } from "@/sheets";
+import { getTransport, runInBackground } from "@/sheets";
 import { TAB } from "@/sheets/config";
 import { PAGE_READ } from "@/sheets/transport";
 
@@ -18,6 +18,8 @@ export function stamp(epoch: number = Date.now()): string {
 /**
  * Append-only audit trail: who did what, when. A failed log write never blocks the
  * action it describes, but it is reported to the server log so it is not silent.
+ * Penulisan berangkat seketika dan dititipkan ke `after`, jadi respons aksi tidak menunggu
+ * satu putaran tulis lagi ke Google (fungsi tetap hidup sampai selesai).
  */
 export async function logAction(
   user: string,
@@ -25,10 +27,15 @@ export async function logAction(
   target: string,
   detail: string,
 ): Promise<void> {
+  const report = (error: unknown) => console.error("Gagal menulis Log Aktivitas", error);
   try {
-    await getTransport().appendRows(TAB.log, [[stamp(), user, action, target, detail.slice(0, 900)]]);
+    runInBackground(
+      getTransport()
+        .appendRows(TAB.log, [[stamp(), user, action, target, detail.slice(0, 900)]])
+        .catch(report),
+    );
   } catch (error) {
-    console.error("Gagal menulis Log Aktivitas", error);
+    report(error);
   }
 }
 
