@@ -121,6 +121,22 @@ export function safeUrl(raw: string): string | null {
   }
 }
 
+/** Longest link the sheet cell keeps whole; longer ones are refused, never cut. */
+export const MAX_LINK_LENGTH = 2000;
+
+export type LinkCheck = { ok: true; value: string } | { ok: false; error: string };
+
+/** Entry point for a link typed or pasted by a person (field `link`). */
+export function checkEvidenceLink(raw: string): LinkCheck {
+  const trimmed = raw.trim();
+  if (trimmed.length > MAX_LINK_LENGTH) {
+    return { ok: false, error: `Link terlalu panjang (maksimal ${MAX_LINK_LENGTH} karakter).` };
+  }
+  const link = safeUrl(trimmed);
+  if (!link) return { ok: false, error: "Link harus berupa URL http atau https yang valid." };
+  return { ok: true, value: link };
+}
+
 /** A Drive link that opens read-only, never the editor. */
 export function viewOnlyLink(link: string): string {
   return link.replace(/\/edit(\?[^#]*)?(#.*)?$/, "/view");
