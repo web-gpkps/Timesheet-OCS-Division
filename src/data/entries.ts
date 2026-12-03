@@ -175,6 +175,15 @@ function serialized<T>(work: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/**
+ * Plan update and audit log run together after the main write. Both settle before the
+ * serialized window closes, and a failed plan update is still thrown to the caller.
+ */
+async function alongsideLog(parts: [plan: Promise<void> | undefined, log: Promise<void>]): Promise<void> {
+  const [plan] = await Promise.allSettled(parts);
+  if (plan.status === "rejected") throw plan.reason;
+}
+
 const newId = (): string => `e${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 const isoUtc = (epoch: number | null): string => (epoch === null ? "" : new Date(epoch).toISOString());
 
@@ -274,7 +283,7 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
     };
     await getTransport().writeRanges(entryUpdates(entry, row));
     // Plan update and log do not depend on each other: one round trip instead of two.
-    await Promise.all([
+    await alongsideLog([
       input.todoId ? markTodoRunning(input.todoId, user.name, entry.id) : undefined,
       logAction(user.name, "Mulai", entry.id, `${input.activity} — ${input.description}`),
     ]);
@@ -310,7 +319,7 @@ export function finishEntry(user: SessionUser, id: string, input: FinishInput): 
       updatedAt: stamp(now.epoch),
     };
     await getTransport().writeRanges(entryUpdates({ ...updated, id: entry.id }, entry.row));
-    await Promise.all([
+    await alongsideLog([
       input.status === "Selesai" ? markTodoDone(entry.id) : markTodoOpen(entry.id),
       logAction(user.name, "Selesai", entry.id, `${updated.hours} jam, ${input.status}`),
     ]);
@@ -408,7 +417,7 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
       endedAt: input.end === null ? null : entry.endedAt,
     };
     await getTransport().writeRanges(entryUpdates(updated, entry.row));
-    await Promise.all([
+    await alongsideLog([
       updated.status === "Selesai"
         ? markTodoDone(entry.id)
         : updated.status === "Tertunda"
@@ -434,7 +443,7 @@ export function deleteEntry(user: SessionUser, id: string, reason: string): Prom
 
     const range = (a: string, b: string) => `'${TAB.input}'!${a}${entry.row}:${b}${entry.row}`;
     await getTransport().clearRanges([range("A", "F"), range("H", "J"), range("P", "U")]);
-    await Promise.all([
+    await alongsideLog([
       markTodoOpen(entry.id),
       logAction(
         user.name, "Hapus", entry.id,
