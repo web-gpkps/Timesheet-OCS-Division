@@ -2,6 +2,7 @@ import Link from "next/link";
 import { logoutAction } from "@/app/actions";
 import { isAdmin, isManager } from "@/domain/access";
 import { ROLE_LABEL, type SessionUser } from "@/domain/types";
+import { StaleMarker } from "./StaleMarker";
 
 type Tab = "today" | "history" | "report" | "settings";
 
@@ -33,7 +34,7 @@ export function AppShell({
         </Link>
         <nav className="nav" aria-label="Menu utama">
           {tabs.filter((t) => t.show).map((t) => (
-            <Link key={t.key} href={t.href} aria-current={active === t.key ? "page" : undefined}>
+            <Link key={t.key} href={t.href} prefetch aria-current={active === t.key ? "page" : undefined}>
               {t.label}
             </Link>
           ))}
@@ -53,7 +54,10 @@ export function AppShell({
           </form>
         </div>
       </header>
-      <main className="page">{children}</main>
+      <main className="page">
+        {children}
+        <StaleMarker />
+      </main>
     </>
   );
 }

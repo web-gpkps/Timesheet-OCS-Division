@@ -28,7 +28,7 @@ import {
 } from "@/lib/time";
 import { getTransport } from "@/sheets";
 import { INPUT_FIRST_ROW, INPUT_LAST_ROW, TAB } from "@/sheets/config";
-import type { CellValue, RangeUpdate } from "@/sheets/transport";
+import { PAGE_READ, type CellValue, type RangeUpdate, type ReadOptions } from "@/sheets/transport";
 import { logAction, stamp } from "./log";
 import { readMaster } from "./master";
 import { markTodoRunning, markTodoDone, markTodoOpen } from "./todos";
@@ -116,11 +116,8 @@ function toEntry(cells: CellValue[], row: number): Entry | null {
   };
 }
 
-/** Jeda baca halaman: pindah menu tidak ke Google tiap klik; tulisan lewat aplikasi langsung membuangnya. */
-export const PAGE_READ_CACHE_MS = 10_000;
-
-async function readAll(): Promise<Entry[]> {
-  const rows = await getTransport().readRange(DATA_RANGE, { cacheMs: PAGE_READ_CACHE_MS });
+async function readAll(options: ReadOptions): Promise<Entry[]> {
+  const rows = await getTransport().readRange(DATA_RANGE, options);
   const out: Entry[] = [];
   rows.forEach((cells, index) => {
     const entry = toEntry(cells, INPUT_FIRST_ROW + index);
@@ -129,8 +126,8 @@ async function readAll(): Promise<Entry[]> {
   return out;
 }
 
-/** Untuk tampilan halaman: memakai cache pendek (lihat PAGE_READ_CACHE_MS). Keputusan menulis selalu baca segar lewat `loadRows`. */
-export const readEntries = cache(readAll);
+/** Untuk tampilan halaman: cache pendek dan data basi dilayani seketika (lihat `PAGE_READ`). Keputusan menulis selalu baca segar lewat `loadRows`. */
+export const readEntries = cache(() => readAll(PAGE_READ));
 
 export function kindOf(group: string): EntryKind {
   if (group.startsWith("9")) return "Di luar rencana";
@@ -484,11 +481,11 @@ export function appendEvidenceLink(
 
 /**
  * Lookup for the upload route's permission check; the caller checks permission. Uses the
- * short page cache: only the id, owner and file-name parts are read, and `appendEvidenceLink`
+ * short page cache (never stale data, so an entry made elsewhere is found): only the id, owner and file-name parts are read, and `appendEvidenceLink`
  * re-reads fresh before it writes, so a stale entry can never be written to.
  */
 export async function findEntry(id: string): Promise<Entry | undefined> {
-  return findById(await readAll(), id);
+  return findById(await readAll({ cacheMs: PAGE_READ.cacheMs }), id);
 }
 
 /** Fresh read of every entry, for decisions that delete data (never the cached `readEntries`). */

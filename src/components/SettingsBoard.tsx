@@ -83,7 +83,7 @@ function ConfirmDelete({
       footer={
         <>
           <button className="btn" onClick={onClose} disabled={pending}>Batal</button>
-          <button className="btn danger" disabled={pending} onClick={() => run(work, onClose, { success })}>
+          <button className="btn danger" disabled={pending} onClick={() => run(work, onClose, { success, refresh: false })}>
             {pending ? "Menghapus…" : confirmLabel}
           </button>
         </>
@@ -194,7 +194,7 @@ function PersonDialog({ target, onClose }: { target: PersonRow | "new" | null; o
               run(
                 () => savePersonAction({ existing: existing?.name, name, jabatan, hoursPerDay: Number(hours), role, active }),
                 onClose,
-                { success: existing ? `Data ${existing.name} disimpan.` : `Pegawai ${name.trim()} ditambahkan.` },
+                { success: existing ? `Data ${existing.name} disimpan.` : `Pegawai ${name.trim()} ditambahkan.`, refresh: false },
               )
             }
           >
@@ -259,7 +259,7 @@ function PinDialog({ person, onClose, viewerName }: { person: PersonRow | null; 
             <button
               className="btn go"
               disabled={pending || pin.length < 6}
-              onClick={() => person && run(() => resetPinAction(person.name, pin), () => setDone(true), { success: `Kata sandi ${person.name} disimpan.` })}
+              onClick={() => person && run(() => resetPinAction(person.name, pin), () => setDone(true), { success: `Kata sandi ${person.name} disimpan.`, refresh: false })}
             >
               {pending ? "Menyimpan…" : "Simpan kata sandi"}
             </button>
@@ -377,7 +377,7 @@ function ActivityDialog({ target, groups, onClose }: { target: ActivityRow | "ne
           <button
             className="btn go"
             disabled={pending}
-            onClick={() => run(() => saveActivityAction({ existing: existing?.name, ...f }), onClose, { success: existing ? `Kegiatan “${existing.name}” disimpan.` : `Kegiatan “${f.name.trim()}” ditambahkan.` })}
+            onClick={() => run(() => saveActivityAction({ existing: existing?.name, ...f }), onClose, { success: existing ? `Kegiatan “${existing.name}” disimpan.` : `Kegiatan “${f.name.trim()}” ditambahkan.`, refresh: false })}
           >
             {pending ? "Menyimpan…" : "Simpan"}
           </button>
@@ -424,7 +424,7 @@ export function HolidaysPanel({ holidays }: { holidays: readonly HolidayRow[] })
           <button
             className="btn go"
             disabled={add.pending}
-            onClick={() => add.run(() => addHolidayAction({ date, name, kind }), () => { setDate(""); setName(""); }, { success: `Libur ${date ? formatDateShort(date) : ""} ditambahkan.` })}
+            onClick={() => add.run(() => addHolidayAction({ date, name, kind }), () => { setDate(""); setName(""); }, { success: `Libur ${date ? formatDateShort(date) : ""} ditambahkan.`, refresh: false })}
           >
             {add.pending ? "Menambah…" : "Tambah libur"}
           </button>

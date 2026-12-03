@@ -4,6 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { ActivitiesPanel, HolidaysPanel, PeoplePanel } from "@/components/SettingsBoard";
 import { readLog } from "@/data/log";
 import { readMaster } from "@/data/master";
+import { StaleMarker } from "@/components/StaleMarker";
 import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
       </div>
       <nav className="tabs" aria-label="Bagian pengaturan">
         {TABS.map((t) => (
-          <Link key={t.key} href={`/pengaturan?tab=${t.key}`} aria-current={tab === t.key ? "page" : undefined}>{t.label}</Link>
+          // Tab log membaca Log Aktivitas sendiri; prefetch penuhnya menambah baca Sheets, jadi hanya tab master yang di-prefetch.
+          <Link key={t.key} href={`/pengaturan?tab=${t.key}`} prefetch={t.key === "log" ? undefined : true} aria-current={tab === t.key ? "page" : undefined}>{t.label}</Link>
         ))}
       </nav>
 
@@ -72,6 +74,8 @@ async function LogPanel() {
   return (
     <section className="panel">
       <header><h2>Log aktivitas</h2><span className="note">150 kejadian terakhir; seluruhnya ada di sheet Log Aktivitas</span></header>
+      {/* Dirender setelah baca log selesai; AppShell sudah lewat sebelum log dibaca. */}
+      <StaleMarker />
       {lines.length === 0 ? (
         <div className="empty"><b>Belum ada aktivitas tercatat.</b>Setiap mulai, selesai, koreksi, dan penghapusan akan muncul di sini.</div>
       ) : (

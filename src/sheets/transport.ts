@@ -23,6 +23,12 @@ export interface ReadOptions {
   staleMs?: number;
 }
 
+/**
+ * Baca untuk tampilan halaman: segar 10 detik; sesudah itu data lama (paling lama 10 menit) dilayani seketika
+ * sambil disegarkan di latar. Tulisan lewat aplikasi menambal cache, jadi hasil tulisan sendiri langsung terlihat.
+ */
+export const PAGE_READ: ReadOptions = { cacheMs: 10_000, staleMs: 10 * 60_000 };
+
 export interface SheetsTransport {
   /**
    * Raw values: dates and times as serial numbers, text as text. Rows come back

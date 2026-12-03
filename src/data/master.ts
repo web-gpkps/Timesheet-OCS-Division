@@ -4,8 +4,10 @@ import { roleFromLabel } from "@/domain/access";
 import type { Activity, Holiday, Person, Role } from "@/domain/types";
 import { ROLE_LABEL } from "@/domain/types";
 import { serialToDate } from "@/lib/time";
-import { getTransport } from "@/sheets";
+import { getTransport, runInBackground } from "@/sheets";
 import { TAB } from "@/sheets/config";
+import { markStale } from "@/sheets/freshness";
+import { SwrCell } from "@/sheets/swr-cell";
 import type { CellValue } from "@/sheets/transport";
 
 export interface MasterData {
@@ -31,34 +33,40 @@ const num = (v: CellValue | undefined, fallback = 0): number => {
 };
 
 /**
- * Master data changes rarely and is read on every page, so it is held for a short time
- * to protect the Sheets read quota (~60/minute). Writes made through the app drop it at
- * once; a hand edit in the spreadsheet shows up within the TTL.
+ * Master data changes rarely and is read on every page (and on every request, to resolve the signed-in
+ * user), so it is held to protect the Sheets read quota (~60/minute). Segar selama 20 detik. Sesudah itu
+ * satu permintaan dilayani dari data lama (paling lama 10 menit) sementara satu penyegaran berjalan di
+ * latar; permintaan lain menunggu penyegaran itu. Writes made through the app drop it at once.
  */
 const TTL_MS = 20_000;
-const store = globalThis as typeof globalThis & {
-  __tsMaster?: { at: number; value: Promise<MasterData> };
-};
+const STALE_MS = 10 * 60_000;
+const store = globalThis as typeof globalThis & { __tsMasterCell?: SwrCell<MasterData> };
+
+function cell(): SwrCell<MasterData> {
+  return (store.__tsMasterCell ??= new SwrCell<MasterData>({
+    ttlMs: TTL_MS,
+    staleMs: STALE_MS,
+    load: (mode) => load(mode === "cold" ? TTL_MS : 0),
+    background: runInBackground,
+    onStale: markStale,
+  }));
+}
 
 export function invalidateMaster(): void {
-  store.__tsMaster = undefined;
+  store.__tsMasterCell?.invalidate();
 }
 
 export function readMaster(): Promise<MasterData> {
-  const cached = store.__tsMaster;
-  if (cached && Date.now() - cached.at < TTL_MS) return cached.value;
-  const value = load();
-  store.__tsMaster = { at: Date.now(), value };
-  value.catch(() => {
-    if (store.__tsMaster?.value === value) store.__tsMaster = undefined;
-  });
-  return value;
+  return cell().read();
 }
 
-async function load(): Promise<MasterData> {
+/**
+ * `cacheMs` untuk transport: pemuatan awal (juga sesudah tulisan sendiri, yang sudah menambal cache transport)
+ * boleh memakai cache transport; penyegaran selalu membaca Google, tetapi memakai cadangan bila Google menolak.
+ */
+async function load(cacheMs: number): Promise<MasterData> {
   const t = getTransport();
-  // cacheMs 0: dibaca segar tiap TTL di atas, tetapi memakai cadangan bila Google menolak.
-  const keep = { cacheMs: 0 };
+  const keep = { cacheMs };
   const [pegawai, akun, kegiatan, libur, laporan] = await Promise.all([
     t.readRange(`'${TAB.pegawai}'!A${PEGAWAI_FIRST_ROW}:D${PEGAWAI_LAST_ROW}`, keep),
     t.readRange(`'${TAB.akun}'!A2:H`, keep),

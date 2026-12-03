@@ -71,7 +71,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Searc
 
       <nav className="tabs no-print" aria-label="Jenis laporan">
         {TABS.map((t) => (
-          <Link key={t.key} href={`/rekap?tab=${t.key}&bulan=${month}`} aria-current={tab === t.key ? "page" : undefined}>
+          <Link key={t.key} href={`/rekap?tab=${t.key}&bulan=${month}`} prefetch aria-current={tab === t.key ? "page" : undefined}>
             {t.label}
           </Link>
         ))}

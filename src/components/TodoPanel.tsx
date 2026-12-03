@@ -79,7 +79,7 @@ export function TodoPanel({
     act.run(
       () => startAction({ activity: t.activity, description: t.description, todoId: t.id }),
       undefined,
-      { success: `Pekerjaan dimulai: ${t.activity}.`, refreshOnError: true },
+      { success: `Pekerjaan dimulai: ${t.activity}.`, refreshOnError: true, refresh: false },
     );
   };
 
@@ -89,7 +89,7 @@ export function TodoPanel({
     act.run(
       () => cancelTodoAction(t.id),
       () => { setConfirmId(null); addButton.current?.focus(); },
-      { success: `Rencana dibatalkan: ${t.activity}.`, refreshOnError: true },
+      { success: `Rencana dibatalkan: ${t.activity}.`, refreshOnError: true, refresh: false },
     );
   };
 
@@ -239,6 +239,7 @@ export function TodoPanel({
                   {
                     success: forDate === today ? "Rencana tersimpan untuk hari ini." : `Rencana tersimpan untuk ${formatDateShort(forDate)}.`,
                     refreshOnError: true,
+                    refresh: false,
                   },
                 )
               }

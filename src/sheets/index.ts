@@ -2,9 +2,11 @@ import "server-only";
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { after } from "next/server";
 import { hashPin } from "@/lib/pin";
 import { googleCredentials, TAB } from "./config";
 import { CachingTransport } from "./caching-transport";
+import { markStale } from "./freshness";
 import { GoogleSheetsTransport } from "./google-transport";
 import { MemorySheetsTransport } from "./memory-transport";
 import type { CellValue, SheetsTransport } from "./transport";
@@ -98,6 +100,18 @@ function offlineSheet(): Record<string, CellValue[][]> {
   };
 }
 
+/**
+ * Pekerjaan latar sesudah respons (penyegaran data basi). `after` menjaga fungsi tetap hidup di Vercel;
+ * di luar request (skrip, uji) promise-nya berjalan sendiri.
+ */
+export function runInBackground(task: Promise<unknown>): void {
+  try {
+    after(task);
+  } catch {
+    // Di luar lingkup request: tidak ada yang perlu dititipi.
+  }
+}
+
 // Held on globalThis so the offline fake survives dev-server hot reloads.
 const store = globalThis as typeof globalThis & { __tsTransport?: SheetsTransport };
 
@@ -110,7 +124,10 @@ function build(): SheetsTransport {
     }
     return new MemorySheetsTransport(offlineSheet());
   }
-  return new CachingTransport(new GoogleSheetsTransport(googleCredentials()));
+  return new CachingTransport(new GoogleSheetsTransport(googleCredentials()), {
+    background: runInBackground,
+    onStale: markStale,
+  });
 }
 
 export function getTransport(): SheetsTransport {

@@ -130,6 +130,7 @@ export function EntryEditor({
       {
         success: entry ? "Koreksi disimpan dan dicatat di log." : "Pekerjaan terlewat disimpan dan ditandai isian manual.",
         refreshOnError: true,
+        refresh: false,
       },
     );
   };
@@ -240,6 +241,7 @@ export function DeleteEntryDialog({
               run(() => deleteEntryAction(entry.id, reason), onClose, {
                 success: "Pekerjaan dihapus dan dicatat di log.",
                 refreshOnError: true,
+                refresh: false,
               })
             }
           >
@@ -364,7 +366,7 @@ export function EvidenceDialog({
               link.run(
                 () => addEvidenceLinkAction(entry.id, url),
                 () => { setUrl(""); setLinkSaved(true); },
-                { success: "Link bukti tersimpan.", refreshOnError: true },
+                { success: "Link bukti tersimpan.", refreshOnError: true, refresh: false },
               )
             }
           >

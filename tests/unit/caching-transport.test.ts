@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CachingTransport } from "../../src/sheets/caching-transport";
 import { MemorySheetsTransport } from "../../src/sheets/memory-transport";
+import { SwrCell } from "../../src/sheets/swr-cell";
 import type { CellValue, RangeUpdate, SheetsTransport } from "../../src/sheets/transport";
 
 class Fake implements SheetsTransport {
@@ -493,5 +494,140 @@ describe("CachingTransport: invalidasi per tab dan write-through", () => {
     assert.deepEqual(await c.readRange(B_RANGE, OPTIONS), [["b"]]);
     assert.deepEqual(await c.readRange(C_RANGE, OPTIONS), [["c1"]]);
     assert.equal(up.reads, before, "semuanya dari cache");
+  });
+});
+
+describe("SwrCell (data master dan sesi)", () => {
+  /** Sumber yang bisa diubah dari uji: `account` meniru status akun di sheet. */
+  function build() {
+    let t = 0;
+    const source = { account: "aktif" };
+    const loads: string[] = [];
+    const gate: { current: Promise<void> | null } = { current: null };
+    const background: Promise<unknown>[] = [];
+    let stale = 0;
+    const cell = new SwrCell<string>({
+      ttlMs: 20_000,
+      staleMs: 600_000,
+      now: () => t,
+      load: async (mode) => {
+        loads.push(mode);
+        const value = source.account;
+        await gate.current;
+        return value;
+      },
+      background: (task) => { background.push(task); },
+      onStale: () => { stale++; },
+    });
+    return { cell, source, loads, gate, background, staleCount: () => stale, at: (ms: number) => { t = ms; } };
+  }
+
+  it("segar: dipakai apa adanya, tanpa baca ulang", async () => {
+    const { cell, loads, at, staleCount } = build();
+    assert.equal(await cell.read(), "aktif");
+    at(19_999);
+    assert.equal(await cell.read(), "aktif");
+    assert.deepEqual(loads, ["cold"]);
+    assert.equal(staleCount(), 0);
+  });
+
+  it("sesudah ttl: satu permintaan dilayani data lama, penyegaran satu kali, permintaan berikutnya menunggunya", async () => {
+    const { cell, source, loads, gate, background, at, staleCount } = build();
+    await cell.read();
+    source.account = "nonaktif"; // diubah dari instance lain
+    at(20_000);
+    const hold = deferred();
+    gate.current = hold.promise;
+
+    assert.equal(await cell.read(), "aktif", "satu permintaan masih melihat data lama");
+    assert.equal(staleCount(), 1);
+    let next: string | undefined;
+    const waiting = cell.read().then((v) => { next = v; });
+    await settle();
+    assert.equal(next, undefined, "permintaan kedua menunggu penyegaran");
+    hold.release();
+    await waiting;
+    assert.equal(next, "nonaktif", "permintaan kedua sudah melihat perubahan");
+    await background[0];
+    assert.equal(await cell.read(), "nonaktif");
+    assert.deepEqual(loads, ["cold", "refresh"], "hanya satu penyegaran");
+  });
+
+  it("batas kebasian akun: paling lama ttl, ditambah satu permintaan; permintaan sesudahnya selalu segar", async () => {
+    const { cell, source, gate, at } = build();
+    await cell.read();                 // t=0: akun aktif tersimpan
+    source.account = "nonaktif";       // t=1s: dinonaktifkan di instance lain
+    at(1_000);
+    for (const ms of [5_000, 19_999]) { // di dalam ttl: tetap lama (sama seperti sebelum perubahan ini)
+      at(ms);
+      assert.equal(await cell.read(), "aktif");
+    }
+    const hold = deferred();
+    gate.current = hold.promise;
+    at(9 * 60_000);                    // satu permintaan sesudah ttl, walau data sudah 9 menit
+    assert.equal(await cell.read(), "aktif");
+    const second = cell.read();        // permintaan kedua tidak lagi mendapat data lama
+    hold.release();
+    assert.equal(await second, "nonaktif");
+  });
+
+  it("lebih tua dari staleMs: menunggu baca, bukan data lama", async () => {
+    const { cell, source, loads, at, staleCount } = build();
+    await cell.read();
+    source.account = "nonaktif";
+    at(600_000);
+    assert.equal(await cell.read(), "nonaktif");
+    assert.deepEqual(loads, ["cold", "refresh"]);
+    assert.equal(staleCount(), 0);
+  });
+
+  it("invalidate membuang nilai sepenuhnya dan penyegaran yang berangkat sebelumnya tidak menimpanya", async () => {
+    const { cell, source, gate, background, loads, at } = build();
+    await cell.read();
+    at(30_000);
+    const hold = deferred();
+    gate.current = hold.promise;
+    await cell.read();                 // memulai penyegaran yang membawa data "aktif"
+    source.account = "diubah aplikasi";
+    cell.invalidate();                 // tulisan lewat aplikasi
+    gate.current = null;
+    assert.equal(await cell.read(), "diubah aplikasi");
+    hold.release();
+    await background[0];
+    assert.equal(await cell.read(), "diubah aplikasi", "hasil lama tidak menimpa");
+    assert.deepEqual(loads, ["cold", "refresh", "cold"]);
+  });
+
+  it("penyegaran gagal: yang menunggu menerima galat, dan nilai lama tetap melayani sesudahnya", async () => {
+    let t = 0;
+    let failWith: Promise<void> | null = null;
+    const background: Promise<unknown>[] = [];
+    const cell = new SwrCell<string>({
+      ttlMs: 20_000, staleMs: 600_000, now: () => t,
+      load: async () => { if (failWith) await failWith; return "lama"; },
+      background: (task) => { background.push(task); },
+    });
+    await cell.read();
+    t = 30_000;
+    const hold = deferred();
+    failWith = hold.promise.then(() => { throw new Error("google"); });
+    assert.equal(await cell.read(), "lama");
+    const waiting = assert.rejects(cell.read(), /google/);
+    hold.release();
+    await waiting;
+    await background[0];
+    failWith = null;
+    assert.equal(await cell.read(), "lama", "masih di jendela basi");
+  });
+
+  it("pemuatan awal yang gagal tidak disimpan", async () => {
+    let fail = true;
+    const cell = new SwrCell<string>({
+      ttlMs: 20_000, staleMs: 600_000,
+      load: async () => { if (fail) throw new Error("google"); return "ok"; },
+    });
+    await assert.rejects(cell.read());
+    fail = false;
+    assert.equal(await cell.read(), "ok");
   });
 });

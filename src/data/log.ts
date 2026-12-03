@@ -4,6 +4,7 @@ import type { LogLine } from "@/domain/types";
 import { jakartaNow } from "@/lib/time";
 import { getTransport } from "@/sheets";
 import { TAB } from "@/sheets/config";
+import { PAGE_READ } from "@/sheets/transport";
 
 /** `2027-01-04 08:30:12` in WIB. */
 export function stamp(epoch: number = Date.now()): string {
@@ -31,11 +32,8 @@ export async function logAction(
   }
 }
 
-/** Same short page cache as the other tabs; every write through the app drops it. */
-const LOG_READ_CACHE_MS = 10_000;
-
 export async function readLog(limit = 150): Promise<LogLine[]> {
-  const rows = await getTransport().readRange(`'${TAB.log}'!A2:E`, { cacheMs: LOG_READ_CACHE_MS });
+  const rows = await getTransport().readRange(`'${TAB.log}'!A2:E`, PAGE_READ);
   return rows
     .slice(-limit)
     .reverse()

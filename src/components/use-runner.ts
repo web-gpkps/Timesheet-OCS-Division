@@ -13,6 +13,11 @@ export interface RunOptions {
   success?: string;
   /** Muat ulang data halaman bila server menolak (mis. data sudah berubah di perangkat lain). Galat jaringan tidak memicu. */
   refreshOnError?: boolean;
+  /**
+   * `false` untuk aksi yang sudah memanggil `revalidatePath`: pohon halaman baru ikut di respons aksi,
+   * jadi `router.refresh()` kedua hanya merender ulang. Default `true` (AuthForms dan upload lewat route API).
+   */
+  refresh?: boolean;
 }
 
 /**
@@ -40,7 +45,7 @@ export function useRunner() {
         if (result.ok) {
           onOk?.();
           if (options?.success) toast(options.success);
-          router.refresh();
+          if (options?.refresh !== false) router.refresh();
         } else {
           setErrors(result.errors);
           if (options?.refreshOnError && !offline) router.refresh();

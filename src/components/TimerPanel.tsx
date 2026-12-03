@@ -51,6 +51,7 @@ export function TimerPanel({
     start.run(() => startAction({ activity, description }), () => setDescription(""), {
       success: `Pekerjaan dimulai: ${activity}.`,
       refreshOnError: true,
+      refresh: false,
     });
 
   if (running) {
@@ -118,6 +119,7 @@ export function TimerPanel({
                     {
                       success: status === "Tertunda" ? `Pekerjaan ditandai tertunda, ${took}.` : `Pekerjaan selesai, ${took}.`,
                       refreshOnError: true,
+                      refresh: false,
                     },
                   );
                 }}

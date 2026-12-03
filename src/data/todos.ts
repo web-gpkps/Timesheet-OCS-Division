@@ -6,7 +6,7 @@ import type { SessionUser, Todo, TodoStatus } from "@/domain/types";
 import type { TodoInput } from "@/domain/validate";
 import { getTransport } from "@/sheets";
 import { TAB } from "@/sheets/config";
-import type { CellValue, ReadOptions } from "@/sheets/transport";
+import { PAGE_READ, type CellValue, type ReadOptions } from "@/sheets/transport";
 import { logAction, stamp } from "./log";
 
 const RANGE = `'${TAB.todo}'!A2:H`;
@@ -43,7 +43,7 @@ async function load(options?: ReadOptions): Promise<Positioned[]> {
   return out;
 }
 
-export const readTodos = cache(async (): Promise<Todo[]> => (await load({ cacheMs: 10_000 })).map((p) => p.todo));
+export const readTodos = cache(async (): Promise<Todo[]> => (await load(PAGE_READ)).map((p) => p.todo));
 
 /** Fresh read, for decisions that delete data (never the cached `readTodos`). */
 export async function readTodosFresh(): Promise<Todo[]> {

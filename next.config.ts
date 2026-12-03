@@ -21,9 +21,10 @@ const csp = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  // Pindah menu bolak-balik dalam 30 detik memakai halaman yang sudah dimuat (tanpa baca ulang Sheet).
+  // Pindah menu bolak-balik dalam 30 detik memakai halaman yang sudah dimuat (tanpa baca ulang Sheet);
+  // prefetch penuh (menu, tab) juga paling lama 30 detik, jadi tidak menampilkan data lebih tua dari itu.
   // Aksi tulis memanggil revalidatePath, yang mengosongkan cache ini.
-  experimental: { staleTimes: { dynamic: 30, static: 180 } },
+  experimental: { staleTimes: { dynamic: 30, static: 30 } },
   async headers() {
     return [
       {
