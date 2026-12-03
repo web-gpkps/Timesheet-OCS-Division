@@ -30,12 +30,13 @@ export function HistoryBoard({
   const shown = Math.min(limit, entries.length);
   const remaining = entries.length - shown;
   const status = useRef<HTMLParagraphElement>(null);
-  const hadMore = useRef(false);
+  const pressedMore = useRef(false);
 
   // Tombolnya hilang saat baris terakhir tampil; fokus pindah ke ringkasan supaya tidak jatuh ke <body>.
+  // Hanya setelah tombol ditekan: baris yang berkurang karena hapus tidak boleh memindahkan fokus.
   useEffect(() => {
-    if (hadMore.current && remaining === 0) status.current?.focus();
-    hadMore.current = remaining > 0;
+    if (pressedMore.current && remaining === 0) status.current?.focus();
+    if (remaining === 0) pressedMore.current = false;
   }, [remaining]);
 
   return (
@@ -59,12 +60,17 @@ export function HistoryBoard({
           emptyHint="Ubah bulan, nama, atau status di atas."
         />
         {entries.length > PAGE_SIZE && (
-          <div className="more no-print">
+          // Ringkasan ikut tercetak: kertas yang hanya memuat sebagian baris harus mengatakannya.
+          <div className="more">
             <p ref={status} tabIndex={-1} role="status">
               Menampilkan {shown} dari {entries.length} pekerjaan.
             </p>
+            {remaining > 0 && <p>Daftar lengkap ada di Unduh CSV, atau tekan Tampilkan lagi sebelum mencetak.</p>}
             {remaining > 0 && (
-              <button className="btn small" onClick={() => setLimit(shown + PAGE_SIZE)}>
+              <button
+                className="btn small no-print"
+                onClick={() => { pressedMore.current = true; setLimit(shown + PAGE_SIZE); }}
+              >
                 Tampilkan {Math.min(PAGE_SIZE, remaining)} lagi
               </button>
             )}
