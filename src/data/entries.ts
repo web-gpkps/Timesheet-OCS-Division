@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { cache } from "react";
 import { canEditEntryOf, isAdmin } from "@/domain/access";
 import { checkEntryTiming, findClash, findRunning, slotLabel } from "@/domain/entry-rules";
-import { checkEvidenceLink, splitLinks, viewOnlyLink } from "@/domain/evidence-file";
+import { checkEvidenceLink, linkCellError, splitLinks, viewOnlyLink } from "@/domain/evidence-file";
 import type {
   Activity,
   Entry,
@@ -470,6 +470,8 @@ export function appendEvidenceLink(
     if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh menambah bukti pada pekerjaan orang lain.");
 
     const clean = viewOnlyLink(link);
+    const full = linkCellError(entry.links, clean);
+    if (full) return fail(full, "link");
     const merged = entry.links.includes(clean) ? entry.links : [...entry.links, clean];
     await getTransport().writeRanges([
       { range: `'${TAB.input}'!I${entry.row}:I${entry.row}`, values: [[merged.join("\n")]] },

@@ -123,18 +123,37 @@ export function safeUrl(raw: string): string | null {
 
 /** Longest link the sheet cell keeps whole; longer ones are refused, never cut. */
 export const MAX_LINK_LENGTH = 2000;
+/** Links one entry may hold. With MAX_LINK_LENGTH this keeps column I under MAX_LINK_CELL. */
+export const MAX_LINKS_PER_ENTRY = 20;
+/** A Sheets cell takes at most 50,000 characters; past that every later write to the row fails. */
+export const MAX_LINK_CELL = 45_000;
 
 export type LinkCheck = { ok: true; value: string } | { ok: false; error: string };
 
-/** Entry point for a link typed or pasted by a person (field `link`). */
+/**
+ * Entry point for a link typed or pasted by a person (field `link`). The length is measured on
+ * the normalised URL, which is what gets stored: percent-encoding can make it several times
+ * longer than what was typed.
+ */
 export function checkEvidenceLink(raw: string): LinkCheck {
-  const trimmed = raw.trim();
-  if (trimmed.length > MAX_LINK_LENGTH) {
+  const link = safeUrl(raw.trim());
+  if (!link) return { ok: false, error: "Link harus berupa URL http atau https yang valid." };
+  if (link.length > MAX_LINK_LENGTH) {
     return { ok: false, error: `Link terlalu panjang (maksimal ${MAX_LINK_LENGTH} karakter).` };
   }
-  const link = safeUrl(trimmed);
-  if (!link) return { ok: false, error: "Link harus berupa URL http atau https yang valid." };
   return { ok: true, value: link };
+}
+
+/** Why one more link does not fit an entry's evidence cell, or null when it fits (or is already there). */
+export function linkCellError(existing: readonly string[], link: string): string | null {
+  if (existing.includes(link)) return null;
+  if (existing.length >= MAX_LINKS_PER_ENTRY) {
+    return `Satu pekerjaan paling banyak punya ${MAX_LINKS_PER_ENTRY} bukti.`;
+  }
+  if ([...existing, link].join("\n").length > MAX_LINK_CELL) {
+    return "Kolom bukti pekerjaan ini sudah penuh. Minta Admin merapikan link lama di Sheet.";
+  }
+  return null;
 }
 
 /** A Drive link that opens read-only, never the editor. */
