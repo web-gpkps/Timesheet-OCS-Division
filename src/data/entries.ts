@@ -243,6 +243,7 @@ const clockLabel = (secs: number): string =>
 /** Klik Mulai: the server stamps the clock, so the start time cannot be typed in. */
 export function startEntry(user: SessionUser, input: StartInput): Promise<Result<string>> {
   return serialized(async () => {
+    const todos = input.todoId ? loadTodosEarly() : undefined; // sama tick dengan baca entri: satu batchGet
     const { rows, entries } = await loadRows();
     const running = findRunning(entries, user.name);
     if (running) {
@@ -281,7 +282,7 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
     await getTransport().writeRanges(entryUpdates(entry, row));
     // Plan update and log do not depend on each other: one round trip instead of two.
     await alongsideLog([
-      input.todoId ? markTodoRunning(input.todoId, user.name, entry.id) : undefined,
+      input.todoId ? markTodoRunning(input.todoId, user.name, entry.id, todos) : undefined,
       logAction(user.name, "Mulai", entry.id, `${input.activity} — ${input.description}`),
     ]);
     return { ok: true, value: entry.id };

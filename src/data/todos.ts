@@ -84,8 +84,13 @@ export async function cancelTodo(
 }
 
 /** Called under the entries write lock when Mulai is pressed on a planned item. */
-export async function markTodoRunning(todoId: string, owner: string, entryId: string): Promise<void> {
-  const found = (await load()).find((p) => p.todo.id === todoId && p.todo.name === owner);
+export async function markTodoRunning(
+  todoId: string,
+  owner: string,
+  entryId: string,
+  early?: Promise<Positioned[]>,
+): Promise<void> {
+  const found = (await (early ?? load())).find((p) => p.todo.id === todoId && p.todo.name === owner);
   if (found && (found.todo.status === "Belum" || found.todo.status === "Berjalan")) {
     await setStatus(found.row, "Berjalan", entryId);
   }
