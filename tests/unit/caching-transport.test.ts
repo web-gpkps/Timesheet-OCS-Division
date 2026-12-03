@@ -685,18 +685,29 @@ describe("kebijakan basi master: hanya render GET (D17)", () => {
     assert.ok(MASTER_STALE_MS <= 10 * 60_000, "menaikkan jendela basi harus terlihat di review");
   });
 
+  // Header nyata yang diterima `headers()` di Next 15.5 (`next start`), `rsc` sudah dibuang oleh Next.
+  const RSC_FETCH = { accept: "*/*", "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" };
+  const ACTION = {
+    "content-length": "60", "next-action": "40cd74aa805c", accept: "text/x-component",
+    "content-type": "text/plain;charset=UTF-8", origin: "http://localhost:3132",
+    "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors", "sec-fetch-dest": "empty",
+  };
+
   it("daftar putih: hanya navigasi/prefetch RSC dan dokumen HTML yang boleh basi", () => {
-    assert.equal(staleAllowed(headers({ rsc: "1" })), true, "navigasi atau prefetch RSC");
-    assert.equal(staleAllowed(headers({ accept: "text/html,application/xhtml+xml" })), true, "dokumen");
+    assert.equal(staleAllowed(headers(RSC_FETCH)), true, "navigasi atau prefetch RSC (header nyata)");
+    assert.equal(staleAllowed(headers({ rsc: "1" })), true, "rsc bila Next menyisakannya");
+    assert.equal(staleAllowed(headers({ accept: "text/html,application/xhtml+xml", "sec-fetch-dest": "document" })), true, "dokumen");
   });
 
-  it("server action, request dengan badan, dan yang tidak jelas selalu segar", () => {
-    assert.equal(staleAllowed(headers({ "next-action": "abc", accept: "text/x-component" })), false, "server action");
-    assert.equal(staleAllowed(headers({ "next-action": "abc", rsc: "1" })), false, "action menang atas rsc");
-    assert.equal(staleAllowed(headers({ "content-type": "multipart/form-data; boundary=x", accept: "*/*" })), false, "upload bukti");
-    assert.equal(staleAllowed(headers({ "content-type": "application/json", rsc: "1" })), false, "ada badan");
-    assert.equal(staleAllowed(headers({ "content-length": "120", accept: "text/html" })), false, "form POST dokumen");
-    assert.equal(staleAllowed(headers({ accept: "*/*" })), false, "route handler fetch biasa");
+  it("server action, request dengan badan atau origin, dan yang tidak jelas selalu segar", () => {
+    assert.equal(staleAllowed(headers(ACTION)), false, "server action (header nyata)");
+    assert.equal(staleAllowed(headers({ ...RSC_FETCH, "next-action": "abc" })), false, "next-action menang");
+    assert.equal(staleAllowed(headers({ ...ACTION, "next-action": "" , accept: "*/*" })), false, "next-action kosong tetap dianggap ada");
+    assert.equal(staleAllowed(headers({ ...RSC_FETCH, "content-type": "multipart/form-data; boundary=x" })), false, "upload bukti (content-type saja)");
+    assert.equal(staleAllowed(headers({ ...RSC_FETCH, "content-length": "0" })), false, "POST tanpa badan (content-length saja)");
+    assert.equal(staleAllowed(headers({ ...RSC_FETCH, origin: "http://x" })), false, "origin hanya dikirim untuk non-GET");
+    assert.equal(staleAllowed(headers({ accept: "text/html", "content-length": "120" })), false, "form POST dokumen");
+    assert.equal(staleAllowed(headers({ accept: "*/*" })), false, "klien tanpa sec-fetch: ragu berarti segar");
     assert.equal(staleAllowed(headers({})), false, "tanpa petunjuk: ragu berarti segar");
   });
 
