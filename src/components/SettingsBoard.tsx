@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  type ActionResult,
   addHolidayAction,
   deleteActivityAction,
   deleteHolidayAction,
@@ -49,6 +50,50 @@ const randomPin = (): string => {
   }
 };
 
+/** Wilayah gulir diberi nama; Chrome dan Firefox sudah membuatnya bisa difokus dengan papan ketik saat isinya melebihi lebar. */
+const scrollProps = (label: string) => ({ className: "scroll", role: "region", "aria-label": label }) as const;
+
+/**
+ * Konfirmasi hapus dengan dialog aplikasi (bukan `confirm()` bawaan peramban). Galat dari server
+ * tampil di dalam dialog yang tetap terbuka, tepat di dekat tombol yang baru ditekan.
+ */
+function ConfirmDelete({
+  open, title, description, confirmLabel, work, success, onClose,
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  work: () => Promise<ActionResult>;
+  success: string;
+  onClose: () => void;
+}) {
+  const { pending, errors, run, clear } = useRunner();
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) clear();
+  }
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={title}
+      description={description}
+      footer={
+        <>
+          <button className="btn" onClick={onClose} disabled={pending}>Batal</button>
+          <button className="btn danger" disabled={pending} onClick={() => run(work, onClose, { success })}>
+            {pending ? "Menghapus…" : confirmLabel}
+          </button>
+        </>
+      }
+    >
+      {errors.form && <p className="err" role="alert">{errors.form}</p>}
+    </Dialog>
+  );
+}
+
 // ── People ────────────────────────────────────────────────────────────────
 
 export function PeoplePanel({ people, viewerName }: { people: readonly PersonRow[]; viewerName: string }) {
@@ -61,38 +106,43 @@ export function PeoplePanel({ people, viewerName }: { people: readonly PersonRow
         <h2>Pegawai dan akses</h2>
         <button className="btn small" onClick={() => setEditing("new")}>Tambah pegawai</button>
       </header>
-      <div className="scroll">
-        <table className="t">
+      <div {...scrollProps("Tabel pegawai dan akses")}>
+        <table className="t cards">
+          <caption className="sr-only">Pegawai dan akses</caption>
           <thead>
-            <tr><th>Nama</th><th>Jabatan</th><th>Peran</th><th className="num">Jam/hari</th><th>Akun</th><th /></tr>
+            <tr><th>Nama</th><th>Jabatan</th><th>Peran</th><th className="num">Jam/hari</th><th>Akun</th><th><span className="sr-only">Aksi</span></th></tr>
           </thead>
           <tbody>
-            {people.map((p) => (
-              <tr key={p.name}>
-                <td><b style={{ fontWeight: 600 }}>{p.name}</b></td>
-                <td>{p.jabatan}</td>
-                <td>{ROLE_OPTIONS.find((r) => r.value === p.role)?.label ?? <span className="sub">belum ada akun</span>}</td>
-                <td className="num">{p.hoursPerDay}</td>
-                <td>
-                  {!p.role ? <span className="sub">—</span> : !p.active ? <span className="mark tertunda">Nonaktif</span> : p.hasPin ? (
-                    <span className="mark selesai">{p.mustChangePin ? "PIN menunggu diganti" : "Aktif"}</span>
-                  ) : <span className="mark proses">Belum punya PIN</span>}
-                </td>
-                <td style={{ whiteSpace: "nowrap" }}>
-                  <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
-                    <button className="btn small" onClick={() => setEditing(p)}>Ubah</button>
-                    <button
-                      className="btn small"
-                      disabled={!p.role || ((p.role === "head" || p.role === "admin") && p.name !== viewerName)}
-                      title={(p.role === "head" || p.role === "admin") && p.name !== viewerName ? "PIN manajer hanya bisa diganti pemiliknya" : undefined}
-                      onClick={() => setPinFor(p)}
-                    >
-                      Atur PIN
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+            {people.map((p) => {
+              const managerLocked = (p.role === "head" || p.role === "admin") && p.name !== viewerName;
+              return (
+                <tr key={p.name}>
+                  <td data-label="Nama"><b style={{ fontWeight: 600 }}>{p.name}</b></td>
+                  <td data-label="Jabatan">{p.jabatan}</td>
+                  <td data-label="Peran">{ROLE_OPTIONS.find((r) => r.value === p.role)?.label ?? <span className="sub">belum ada akun</span>}</td>
+                  <td data-label="Jam/hari" className="num">{p.hoursPerDay}</td>
+                  <td data-label="Akun">
+                    {!p.role ? <span className="sub">—</span> : !p.active ? <span className="mark tertunda">Nonaktif</span> : p.hasPin ? (
+                      <span className={`mark ${p.mustChangePin ? "proses" : "selesai"}`}>{p.mustChangePin ? "Menunggu diganti pemilik" : "Aktif"}</span>
+                    ) : <span className="mark proses">Belum punya kata sandi</span>}
+                  </td>
+                  <td className="act">
+                    <div className="row">
+                      <button className="btn small" aria-label={`Ubah ${p.name}`} onClick={() => setEditing(p)}>Ubah</button>
+                      <button
+                        className="btn small"
+                        aria-label={`Atur kata sandi ${p.name}`}
+                        disabled={!p.role || managerLocked}
+                        title={managerLocked ? "Kata sandi manajer hanya bisa diganti pemiliknya" : undefined}
+                        onClick={() => setPinFor(p)}
+                      >
+                        Atur kata sandi
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -133,33 +183,39 @@ function PersonDialog({ target, onClose }: { target: PersonRow | "new" | null; o
       open={target !== null}
       onClose={onClose}
       title={existing ? `Ubah ${existing.name}` : "Tambah pegawai"}
-      description={existing ? "Nama tidak bisa diubah karena menjadi penghubung ke pekerjaan dan rumus di sheet." : "PIN diatur setelah pegawai disimpan."}
+      description={existing ? "Nama tidak bisa diubah karena menjadi penghubung ke pekerjaan dan rumus di sheet." : "Kata sandi diatur setelah pegawai disimpan."}
       footer={
         <>
           <button className="btn" onClick={onClose} disabled={pending}>Batal</button>
           <button
             className="btn go"
             disabled={pending}
-            onClick={() => run(() => savePersonAction({ existing: existing?.name, name, jabatan, hoursPerDay: Number(hours), role, active }), onClose)}
+            onClick={() =>
+              run(
+                () => savePersonAction({ existing: existing?.name, name, jabatan, hoursPerDay: Number(hours), role, active }),
+                onClose,
+                { success: existing ? `Data ${existing.name} disimpan.` : `Pegawai ${name.trim()} ditambahkan.` },
+              )
+            }
           >
             {pending ? "Menyimpan…" : "Simpan"}
           </button>
         </>
       }
     >
-      <Field label="Nama lengkap">
+      <Field label="Nama lengkap" error={errors.name}>
         <input value={name} onChange={(e) => setName(e.target.value)} readOnly={!!existing} maxLength={60} />
       </Field>
-      <Field label="Jabatan" hint="Harus memuat kata Head atau Analyst.">
+      <Field label="Jabatan" hint="Harus memuat kata Head atau Analyst." error={errors.jabatan}>
         <input value={jabatan} onChange={(e) => setJabatan(e.target.value)} />
       </Field>
       <div className="two">
-        <Field label="Peran di aplikasi">
+        <Field label="Peran di aplikasi" error={errors.role}>
           <select value={role} onChange={(e) => setRole(e.target.value)}>
             {ROLE_OPTIONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
           </select>
         </Field>
-        <Field label="Jam efektif per hari">
+        <Field label="Jam efektif per hari" error={errors.hoursPerDay}>
           <input type="number" min={1} max={12} step={0.5} value={hours} onChange={(e) => setHours(e.target.value)} />
         </Field>
       </div>
@@ -191,16 +247,21 @@ function PinDialog({ person, onClose, viewerName }: { person: PersonRow | null; 
     <Dialog
       open={person !== null}
       onClose={onClose}
-      title={`Atur PIN ${person?.name ?? ""}`}
-      description={own ? "PIN baru langsung berlaku." : "Pegawai wajib menggantinya saat masuk pertama kali."}
+      title={`Atur kata sandi ${person?.name ?? ""}`}
+      description={own ? "Kata sandi baru langsung berlaku." : "Pegawai wajib menggantinya saat masuk pertama kali."}
       footer={
         done ? (
           <button className="btn go" onClick={onClose}>Selesai</button>
         ) : (
           <>
             <button className="btn" onClick={onClose} disabled={pending}>Batal</button>
-            <button className="btn go" disabled={pending || pin.length !== 6} onClick={() => person && run(() => resetPinAction(person.name, pin), () => setDone(true))}>
-              {pending ? "Menyimpan…" : "Simpan PIN"}
+            {/* Server tetap penentu aturannya (6–64 karakter); tombol hanya menahan isian yang jelas terlalu pendek. */}
+            <button
+              className="btn go"
+              disabled={pending || pin.length < 6}
+              onClick={() => person && run(() => resetPinAction(person.name, pin), () => setDone(true), { success: `Kata sandi ${person.name} disimpan.` })}
+            >
+              {pending ? "Menyimpan…" : "Simpan kata sandi"}
             </button>
           </>
         )
@@ -213,10 +274,10 @@ function PinDialog({ person, onClose, viewerName }: { person: PersonRow | null; 
         </p>
       ) : (
         <>
-          <Field label="Kata sandi (min. 6 karakter)" error={errors.form}>
+          <Field label="Kata sandi baru" hint="6–64 karakter, tanpa spasi." error={errors.form}>
             <input className="pin-input" value={pin} maxLength={64} onChange={(e) => setPin(e.target.value.replace(/\s/g, ""))} />
           </Field>
-          <button className="btn small" onClick={() => setPin(randomPin())} style={{ marginBottom: 14 }}>Buat PIN acak</button>
+          <button className="btn small" onClick={() => setPin(randomPin())} style={{ marginBottom: 14 }}>Buat kata sandi acak</button>
         </>
       )}
     </Dialog>
@@ -227,8 +288,8 @@ function PinDialog({ person, onClose, viewerName }: { person: PersonRow | null; 
 
 export function ActivitiesPanel({ activities, groups }: { activities: readonly ActivityRow[]; groups: readonly string[] }) {
   const [editing, setEditing] = useState<ActivityRow | "new" | null>(null);
+  const [deleting, setDeleting] = useState<ActivityRow | null>(null);
   const [query, setQuery] = useState("");
-  const del = useRunner();
   const shown = activities.filter((a) => `${a.name} ${a.code} ${a.group}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
@@ -241,36 +302,43 @@ export function ActivitiesPanel({ activities, groups }: { activities: readonly A
         <Field label="Cari kegiatan">
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nama, kode, atau kelompok" />
         </Field>
-        {del.errors.form && <p className="err" role="alert" style={{ marginBottom: 10 }}>{del.errors.form}</p>}
       </div>
-      <div className="scroll">
-        <table className="t">
-          <thead><tr><th>Kode</th><th>Kegiatan</th><th>Kelompok</th><th>Frekuensi</th><th /></tr></thead>
-          <tbody>
-            {shown.map((a) => (
-              <tr key={a.name}>
-                <td>{a.code}</td>
-                <td className="clip"><b style={{ fontWeight: 600 }}>{a.name}</b><div className="sub">{a.description}</div></td>
-                <td>{a.group}</td>
-                <td>{a.frequency}</td>
-                <td style={{ whiteSpace: "nowrap" }}>
-                  <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
-                    <button className="btn small" onClick={() => setEditing(a)}>Ubah</button>
-                    <button
-                      className="btn small danger"
-                      disabled={del.pending}
-                      onClick={() => { if (confirm(`Hapus kegiatan “${a.name}”?`)) del.run(() => deleteActivityAction(a.name)); }}
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {shown.length === 0 ? (
+        <div className="empty"><b>Tidak ada kegiatan yang cocok.</b>Ubah kata pencarian untuk melihat daftar lagi.</div>
+      ) : (
+        <div {...scrollProps("Tabel daftar kegiatan")}>
+          <table className="t cards">
+            <caption className="sr-only">Daftar kegiatan</caption>
+            <thead><tr><th>Kode</th><th>Kegiatan</th><th>Kelompok</th><th>Frekuensi</th><th><span className="sr-only">Aksi</span></th></tr></thead>
+            <tbody>
+              {shown.map((a) => (
+                <tr key={a.name}>
+                  <td data-label="Kode">{a.code}</td>
+                  <td data-label="Kegiatan" className="clip"><b style={{ fontWeight: 600 }}>{a.name}</b><div className="sub">{a.description}</div></td>
+                  <td data-label="Kelompok">{a.group}</td>
+                  <td data-label="Frekuensi">{a.frequency}</td>
+                  <td className="act">
+                    <div className="row">
+                      <button className="btn small" aria-label={`Ubah ${a.name}`} onClick={() => setEditing(a)}>Ubah</button>
+                      <button className="btn small danger" aria-label={`Hapus ${a.name}`} onClick={() => setDeleting(a)}>Hapus</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <ActivityDialog target={editing} groups={groups} onClose={() => setEditing(null)} />
+      <ConfirmDelete
+        open={deleting !== null}
+        title="Hapus kegiatan?"
+        description={deleting ? `“${deleting.name}” dihapus dari daftar pilihan. Kegiatan yang masih dipakai pekerjaan atau rencana kerja tidak bisa dihapus.` : ""}
+        confirmLabel="Hapus kegiatan"
+        work={() => deleteActivityAction(deleting?.name ?? "")}
+        success={deleting ? `Kegiatan “${deleting.name}” dihapus.` : ""}
+        onClose={() => setDeleting(null)}
+      />
     </section>
   );
 }
@@ -306,18 +374,22 @@ function ActivityDialog({ target, groups, onClose }: { target: ActivityRow | "ne
       footer={
         <>
           <button className="btn" onClick={onClose} disabled={pending}>Batal</button>
-          <button className="btn go" disabled={pending} onClick={() => run(() => saveActivityAction({ existing: existing?.name, ...f }), onClose)}>
+          <button
+            className="btn go"
+            disabled={pending}
+            onClick={() => run(() => saveActivityAction({ existing: existing?.name, ...f }), onClose, { success: existing ? `Kegiatan “${existing.name}” disimpan.` : `Kegiatan “${f.name.trim()}” ditambahkan.` })}
+          >
             {pending ? "Menyimpan…" : "Simpan"}
           </button>
         </>
       }
     >
-      <Field label="Nama kegiatan (muncul di pilihan)"><input value={f.name} readOnly={!!existing} onChange={set("name")} maxLength={80} /></Field>
+      <Field label="Nama kegiatan (muncul di pilihan)" error={errors.name}><input value={f.name} readOnly={!!existing} onChange={set("name")} maxLength={80} /></Field>
       <div className="two">
-        <Field label="Kode" hint="Contoh K48; X07 untuk di luar rencana."><input value={f.code} onChange={set("code")} maxLength={3} /></Field>
+        <Field label="Kode" hint="Contoh K48; X07 untuk di luar rencana." error={errors.code}><input value={f.code} onChange={set("code")} maxLength={3} /></Field>
         <Field label="Frekuensi"><input value={f.frequency} onChange={set("frequency")} /></Field>
       </div>
-      <Field label="Kelompok">
+      <Field label="Kelompok" error={errors.group}>
         <select value={f.group} onChange={set("group")}>
           {groups.map((g) => <option key={g}>{g}</option>)}
         </select>
@@ -332,7 +404,7 @@ function ActivityDialog({ target, groups, onClose }: { target: ActivityRow | "ne
 
 export function HolidaysPanel({ holidays }: { holidays: readonly HolidayRow[] }) {
   const add = useRunner();
-  const del = useRunner();
+  const [deleting, setDeleting] = useState<HolidayRow | null>(null);
   const [date, setDate] = useState("");
   const [name, setName] = useState("");
   const [kind, setKind] = useState("Libur nasional");
@@ -341,39 +413,57 @@ export function HolidaysPanel({ holidays }: { holidays: readonly HolidayRow[] })
     <section className="panel">
       <header><h2>Libur nasional dan cuti bersama</h2><span className="note">Dipakai menghitung hari kerja efektif</span></header>
       <div className="body">
-        <div className="row" style={{ alignItems: "flex-end" }}>
-          <Field label="Tanggal"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          <div className="grow"><Field label="Keterangan"><input value={name} onChange={(e) => setName(e.target.value)} /></Field></div>
-          <Field label="Jenis">
+        <div className="hol-form">
+          <Field label="Tanggal" error={add.errors.date}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Keterangan" error={add.errors.name}><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="Jenis" error={add.errors.kind}>
             <select value={kind} onChange={(e) => setKind(e.target.value)}>
               <option>Libur nasional</option><option>Cuti bersama</option>
             </select>
           </Field>
-          <div className="field">
-            <button className="btn go" disabled={add.pending} onClick={() => add.run(() => addHolidayAction({ date, name, kind }), () => { setDate(""); setName(""); })}>
-              Tambah
-            </button>
-          </div>
+          <button
+            className="btn go"
+            disabled={add.pending}
+            onClick={() => add.run(() => addHolidayAction({ date, name, kind }), () => { setDate(""); setName(""); }, { success: `Libur ${date ? formatDateShort(date) : ""} ditambahkan.` })}
+          >
+            {add.pending ? "Menambah…" : "Tambah libur"}
+          </button>
         </div>
-        {(add.errors.form || del.errors.form) && <p className="err" role="alert">{add.errors.form || del.errors.form}</p>}
+        {add.errors.form && <p className="err" role="alert">{add.errors.form}</p>}
       </div>
-      <div className="scroll">
-        <table className="t">
-          <thead><tr><th>Tanggal</th><th>Keterangan</th><th>Jenis</th><th /></tr></thead>
-          <tbody>
-            {[...holidays].sort((a, b) => a.date.localeCompare(b.date)).map((h) => (
-              <tr key={h.date}>
-                <td>{formatDateShort(h.date)}</td><td>{h.name}</td><td>{h.kind}</td>
-                <td>
-                  <button className="btn small danger" disabled={del.pending} onClick={() => { if (confirm(`Hapus libur ${formatDateShort(h.date)}?`)) del.run(() => deleteHolidayAction(h.date)); }}>
-                    Hapus
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {holidays.length === 0 ? (
+        <div className="empty"><b>Belum ada hari libur.</b>Tambahkan lewat form di atas.</div>
+      ) : (
+        <div {...scrollProps("Tabel hari libur")}>
+          <table className="t cards">
+            <caption className="sr-only">Libur nasional dan cuti bersama</caption>
+            <thead><tr><th>Tanggal</th><th>Keterangan</th><th>Jenis</th><th><span className="sr-only">Aksi</span></th></tr></thead>
+            <tbody>
+              {[...holidays].sort((a, b) => a.date.localeCompare(b.date)).map((h) => (
+                <tr key={h.date}>
+                  <td data-label="Tanggal">{formatDateShort(h.date)}</td>
+                  <td data-label="Keterangan">{h.name}</td>
+                  <td data-label="Jenis">{h.kind}</td>
+                  <td className="act">
+                    <div className="row">
+                      <button className="btn small danger" aria-label={`Hapus libur ${h.name}, ${formatDateShort(h.date)}`} onClick={() => setDeleting(h)}>Hapus</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <ConfirmDelete
+        open={deleting !== null}
+        title="Hapus hari libur?"
+        description={deleting ? `${deleting.name}, ${formatDateShort(deleting.date)}. Hari kerja bulan itu dihitung ulang tanpa libur ini.` : ""}
+        confirmLabel="Hapus libur"
+        work={() => deleteHolidayAction(deleting?.date ?? "")}
+        success={deleting ? `Libur ${formatDateShort(deleting.date)} dihapus.` : ""}
+        onClose={() => setDeleting(null)}
+      />
     </section>
   );
 }

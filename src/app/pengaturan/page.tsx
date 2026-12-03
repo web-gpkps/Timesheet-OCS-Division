@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { ActivitiesPanel, HolidaysPanel, PeoplePanel } from "@/components/SettingsBoard";
@@ -6,7 +7,6 @@ import { readMaster } from "@/data/master";
 import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Pengaturan" };
 
 type Search = Promise<{ tab?: string }>;
 const TABS = [
@@ -15,6 +15,12 @@ const TABS = [
   { key: "libur", label: "Hari libur" },
   { key: "log", label: "Log aktivitas" },
 ] as const;
+
+// Judul dokumen membedakan tab, supaya pembaca layar dan riwayat peramban tahu tab mana yang terbuka.
+export async function generateMetadata({ searchParams }: { searchParams: Search }): Promise<Metadata> {
+  const { tab } = await searchParams;
+  return { title: `${(TABS.find((t) => t.key === tab) ?? TABS[0]).label} · Pengaturan` };
+}
 
 export default async function SettingsPage({ searchParams }: { searchParams: Search }) {
   const user = await requireAdmin();
@@ -69,16 +75,18 @@ async function LogPanel() {
       {lines.length === 0 ? (
         <div className="empty"><b>Belum ada aktivitas tercatat.</b>Setiap mulai, selesai, koreksi, dan penghapusan akan muncul di sini.</div>
       ) : (
-        <div className="scroll">
-          <table className="t">
-            <thead><tr><th>Waktu (WIB)</th><th>Pengguna</th><th>Aksi</th><th>Detail</th></tr></thead>
+        <div className="scroll" role="region" aria-label="Tabel log aktivitas">
+          <table className="t cards">
+            <caption className="sr-only">Log aktivitas, 150 kejadian terakhir</caption>
+            <thead><tr><th>Waktu (WIB)</th><th>Pengguna</th><th>Aksi</th><th>Sasaran</th><th>Detail</th></tr></thead>
             <tbody>
               {lines.map((l, i) => (
                 <tr key={i}>
-                  <td style={{ whiteSpace: "nowrap" }}>{l.at}</td>
-                  <td>{l.user}</td>
-                  <td>{l.action}</td>
-                  <td className="clip">{l.detail}</td>
+                  <td data-label="Waktu (WIB)" className="tnum" style={{ whiteSpace: "nowrap" }}>{l.at}</td>
+                  <td data-label="Pengguna">{l.user}</td>
+                  <td data-label="Aksi">{l.action}</td>
+                  <td data-label="Sasaran" className="clip">{l.target}</td>
+                  <td data-label="Detail" className="clip">{l.detail}</td>
                 </tr>
               ))}
             </tbody>
