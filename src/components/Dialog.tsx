@@ -114,7 +114,8 @@ export function Field({
   const control = isValidElement<ControlProps>(children) && children.type !== Fragment
     ? cloneElement(children as ReactElement<ControlProps>, {
         "aria-labelledby": children.props["aria-labelledby"] ?? labelId,
-        "aria-describedby": children.props["aria-describedby"] ?? noteId,
+        // Id milik pemanggil dipertahankan; galat/hint ditambahkan, bukan menggantikan.
+        "aria-describedby": [children.props["aria-describedby"], noteId].filter(Boolean).join(" ") || undefined,
         ...(error ? { "aria-invalid": true } : null),
       })
     : children;
