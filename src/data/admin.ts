@@ -1,7 +1,8 @@
 import "server-only";
 
+import { activityInUse, checkActivityFields, checkHolidayFields, checkPersonFields } from "@/domain/admin-rules";
 import type { Role } from "@/domain/types";
-import { dateToSerial, isIsoDate } from "@/lib/time";
+import { dateToSerial } from "@/lib/time";
 import { getTransport } from "@/sheets";
 import { TAB } from "@/sheets/config";
 import { logAction } from "./log";
@@ -16,10 +17,12 @@ import {
   readMaster,
 } from "./master";
 import { activeManagerCount, saveAccount } from "./accounts";
-import { readEntries } from "./entries";
+import { readEntriesFresh } from "./entries";
+import { readTodosFresh } from "./todos";
 
-export type AdminResult = { ok: true } | { ok: false; error: string };
-const bad = (error: string): AdminResult => ({ ok: false, error });
+/** `field` names the dialog column the message belongs to; without it the message is for the whole form. */
+export type AdminResult = { ok: true } | { ok: false; error: string; field?: string };
+const bad = (error: string, field?: string): AdminResult => ({ ok: false, error, field });
 
 export interface PersonInput {
   /** Existing person's current name; empty to add a new one. */
@@ -39,15 +42,8 @@ export interface PersonInput {
 export async function savePerson(actor: string, input: PersonInput): Promise<AdminResult> {
   const name = input.name.trim();
   const jabatan = input.jabatan.trim();
-  if (!name || name.length > 60) return bad("Nama wajib diisi (maksimal 60 karakter).");
-  if (!jabatan) return bad("Jabatan wajib diisi.");
-  if (!Number.isFinite(input.hoursPerDay) || input.hoursPerDay <= 0 || input.hoursPerDay > 12) {
-    return bad("Jam efektif per hari harus antara 1 dan 12.");
-  }
-  // The workbook's report formulas look for "Head" / "Analyst" in the job title.
-  if (!/head|analyst/i.test(jabatan)) {
-    return bad("Jabatan harus memuat kata “Head” atau “Analyst” agar laporan menghitungnya dengan benar.");
-  }
+  const invalid = checkPersonFields({ name, jabatan, hoursPerDay: input.hoursPerDay });
+  if (invalid) return bad(invalid.message, invalid.field);
 
   const master = await readMaster();
   const existing = input.existing ? master.people.find((p) => p.name === input.existing) : undefined;
@@ -57,7 +53,7 @@ export async function savePerson(actor: string, input: PersonInput): Promise<Adm
     if (existing.role === "admin") {
       const demoting = input.role === "analyst" || !input.active;
       if (demoting && (await activeManagerCount(existing.name)) === 0) {
-        return bad("Harus tersisa minimal satu Admin Analyst yang aktif.");
+        return bad("Harus tersisa minimal satu Admin Analyst yang aktif.", "role");
       }
     }
     await getTransport().writeRanges([
@@ -65,7 +61,7 @@ export async function savePerson(actor: string, input: PersonInput): Promise<Adm
     ]);
   } else {
     if (master.people.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
-      return bad("Nama itu sudah ada.");
+      return bad("Nama itu sudah ada.", "name");
     }
     const taken = new Set(master.people.map((p) => p.row));
     let row: number | null = null;
@@ -97,16 +93,16 @@ export interface ActivityInput {
 export async function saveActivity(actor: string, input: ActivityInput): Promise<AdminResult> {
   const name = input.name.trim();
   const code = input.code.trim().toUpperCase();
-  if (!name || name.length > 80) return bad("Nama kegiatan wajib diisi (maksimal 80 karakter).");
-  if (!/^[A-Z]\d{2}$/.test(code)) return bad("Kode harus satu huruf dan dua angka, contoh K48 atau X07.");
+  const invalid = checkActivityFields({ name, code });
+  if (invalid) return bad(invalid.message, invalid.field);
 
   const master = await readMaster();
-  if (!master.groups.includes(input.group)) return bad("Pilih kelompok dari daftar.");
+  if (!master.groups.includes(input.group)) return bad("Pilih kelompok dari daftar.", "group");
   const existing = input.existing ? master.activities.find((a) => a.name === input.existing) : undefined;
   if (input.existing && !existing) return bad("Kegiatan tidak ditemukan.");
-  if (master.activities.some((a) => a.code === code && a !== existing)) return bad(`Kode ${code} sudah dipakai kegiatan lain.`);
+  if (master.activities.some((a) => a.code === code && a !== existing)) return bad(`Kode ${code} sudah dipakai kegiatan lain.`, "code");
   if (!existing && master.activities.some((a) => a.name.toLowerCase() === name.toLowerCase())) {
-    return bad("Nama kegiatan itu sudah ada.");
+    return bad("Nama kegiatan itu sudah ada.", "name");
   }
 
   let row = existing?.row ?? null;
@@ -133,8 +129,12 @@ export async function deleteActivity(actor: string, name: string): Promise<Admin
   const master = await readMaster();
   const activity = master.activities.find((a) => a.name === name);
   if (!activity) return bad("Kegiatan tidak ditemukan.");
-  if ((await readEntries()).some((e) => e.activity === name)) {
-    return bad("Kegiatan ini sudah dipakai di Input Harian, jadi tidak bisa dihapus.");
+  // Fresh reads: this decision deletes data, so a cached list must not decide it.
+  const [entries, todos] = await Promise.all([readEntriesFresh(), readTodosFresh()]);
+  const usedBy = activityInUse(name, entries, todos);
+  if (usedBy === "entries") return bad("Kegiatan ini sudah dipakai di Input Harian, jadi tidak bisa dihapus.");
+  if (usedBy === "todos") {
+    return bad("Kegiatan ini masih dipakai rencana kerja yang belum selesai (Belum atau Berjalan), jadi tidak bisa dihapus.");
   }
   await getTransport().clearRanges([`'${TAB.kegiatan}'!A${activity.row}:E${activity.row}`]);
   invalidateMaster();
@@ -146,11 +146,10 @@ export async function addHoliday(
   actor: string,
   input: { date: string; name: string; kind: string },
 ): Promise<AdminResult> {
-  if (!isIsoDate(input.date)) return bad("Tanggal tidak valid.");
-  if (!input.name.trim()) return bad("Keterangan wajib diisi.");
-  if (input.kind !== "Libur nasional" && input.kind !== "Cuti bersama") return bad("Pilih jenis libur.");
+  const invalid = checkHolidayFields(input);
+  if (invalid) return bad(invalid.message, invalid.field);
   const master = await readMaster();
-  if (master.holidays.some((h) => h.date === input.date)) return bad("Tanggal itu sudah ada di daftar libur.");
+  if (master.holidays.some((h) => h.date === input.date)) return bad("Tanggal itu sudah ada di daftar libur.", "date");
   const taken = new Set(master.holidays.map((h) => h.row));
   let row: number | null = null;
   for (let r = LIBUR_FIRST_ROW; r <= LIBUR_LAST_ROW; r++) {

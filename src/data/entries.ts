@@ -3,7 +3,8 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { cache } from "react";
 import { canEditEntryOf, isAdmin } from "@/domain/access";
-import { splitLinks, viewOnlyLink, safeUrl } from "@/domain/evidence-file";
+import { checkEntryTiming, findClash, findRunning, slotLabel } from "@/domain/entry-rules";
+import { checkEvidenceLink, splitLinks, viewOnlyLink } from "@/domain/evidence-file";
 import type {
   Activity,
   Entry,
@@ -15,12 +16,7 @@ import type {
   SessionUser,
 } from "@/domain/types";
 import { ENTRY_STATUSES } from "@/domain/types";
-import {
-  intervalsOverlap,
-  type EntryInput,
-  type FinishInput,
-  type StartInput,
-} from "@/domain/validate";
+import type { EntryInput, FinishInput, StartInput } from "@/domain/validate";
 import {
   dateToSerial,
   durationHours,
@@ -235,20 +231,6 @@ function findById(entries: Entry[], id: string): Entry | undefined {
   return entries.find((e) => e.id === id);
 }
 
-function overlapping(entries: Entry[], candidate: {
-  id?: string; name: string; date: string; start: number; end: number | null;
-}, nowSecs: number): Entry | undefined {
-  // A running entry occupies the clock up to "now" (or to the end of its day).
-  const cEnd = candidate.end ?? Math.max(candidate.start + 1, nowSecs);
-  return entries.find((e) => {
-    if (e.id === candidate.id || e.name !== candidate.name || e.date !== candidate.date) return false;
-    if (e.startSecs === null) return false;
-    const eEnd = e.endSecs ?? Math.max(e.startSecs + 1, nowSecs);
-    if (e.endSecs !== null && e.endSecs < e.startSecs) return false; // overnight: not compared
-    return intervalsOverlap(candidate.start, cEnd, e.startSecs, eEnd);
-  });
-}
-
 const clockLabel = (secs: number): string =>
   `${String(Math.floor(secs / 3600)).padStart(2, "0")}:${String(Math.floor((secs % 3600) / 60)).padStart(2, "0")}`;
 
@@ -256,9 +238,7 @@ const clockLabel = (secs: number): string =>
 export function startEntry(user: SessionUser, input: StartInput): Promise<Result<string>> {
   return serialized(async () => {
     const { rows, entries } = await loadRows();
-    const running = entries.find(
-      (e) => e.name === user.name && e.startSecs !== null && e.endSecs === null && e.status === "Proses",
-    );
+    const running = findRunning(entries, user.name);
     if (running) {
       return fail(
         `Masih ada pekerjaan berjalan: “${running.activity}”. Selesaikan dulu sebelum memulai yang baru.`,
@@ -268,13 +248,9 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
     if (row === null) return fail("Lembar Input Harian penuh (3.000 baris). Hubungi admin.");
 
     const now = jakartaNow();
-    const clash = overlapping(entries, {
-      name: user.name, date: now.date, start: now.secs, end: null,
-    }, now.secs);
+    const clash = findClash(entries, { name: user.name, date: now.date, start: now.secs, end: null }, now);
     if (clash) {
-      return fail(
-        `Waktu sekarang bertabrakan dengan “${clash.activity}” (${clockLabel(clash.startSecs!)}–${clash.endSecs === null ? "berjalan" : clockLabel(clash.endSecs)}).`,
-      );
+      return fail(`Waktu sekarang bertabrakan dengan “${clash.activity}” (${slotLabel(clash, now.date)}).`);
     }
 
     const entry: Entry = {
@@ -297,8 +273,11 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
       source: "timer",
     };
     await getTransport().writeRanges(entryUpdates(entry, row));
-    if (input.todoId) await markTodoRunning(input.todoId, user.name, entry.id);
-    await logAction(user.name, "Mulai", entry.id, `${input.activity} — ${input.description}`);
+    // Plan update and log do not depend on each other: one round trip instead of two.
+    await Promise.all([
+      input.todoId ? markTodoRunning(input.todoId, user.name, entry.id) : undefined,
+      logAction(user.name, "Mulai", entry.id, `${input.activity} — ${input.description}`),
+    ]);
     return { ok: true, value: entry.id };
   });
 }
@@ -331,9 +310,10 @@ export function finishEntry(user: SessionUser, id: string, input: FinishInput): 
       updatedAt: stamp(now.epoch),
     };
     await getTransport().writeRanges(entryUpdates({ ...updated, id: entry.id }, entry.row));
-    if (input.status === "Selesai") await markTodoDone(entry.id);
-    else await markTodoOpen(entry.id);
-    await logAction(user.name, "Selesai", entry.id, `${updated.hours} jam, ${input.status}`);
+    await Promise.all([
+      input.status === "Selesai" ? markTodoDone(entry.id) : markTodoOpen(entry.id),
+      logAction(user.name, "Selesai", entry.id, `${updated.hours} jam, ${input.status}`),
+    ]);
     return { ok: true, value: undefined };
   });
 }
@@ -350,24 +330,16 @@ export function createManualEntry(user: SessionUser, input: EntryInput): Promise
     if (!master.people.some((p) => p.name === owner)) return fail("Pegawai tidak dikenal.", "name");
 
     const now = jakartaNow();
-    if (input.date === now.date && input.end !== null && input.end > now.secs) {
-      return fail("Jam selesai belum terjadi. Isi jam yang sudah lewat.", "end");
-    }
-    const clash = overlapping(entries, {
-      name: owner, date: input.date, start: input.start, end: input.end,
-    }, now.secs);
+    const late = checkEntryTiming(input, now);
+    if (late) return fail(late.message, late.field);
+    const clash = findClash(entries, { name: owner, date: input.date, start: input.start, end: input.end }, now);
     if (clash) {
       return fail(
-        `Bertabrakan dengan “${clash.activity}” (${clockLabel(clash.startSecs!)}–${clash.endSecs === null ? "berjalan" : clockLabel(clash.endSecs)}). Satu orang tidak bisa mengerjakan dua hal di jam yang sama.`,
+        `Bertabrakan dengan “${clash.activity}” (${slotLabel(clash, input.date)}). Satu orang tidak bisa mengerjakan dua hal di jam yang sama.`,
         "start",
       );
     }
-    if (input.end === null) {
-      const stillRunning = entries.find(
-        (e) => e.name === owner && e.startSecs !== null && e.endSecs === null && e.status === "Proses",
-      );
-      if (stillRunning) return fail("Sudah ada pekerjaan berjalan.", "status");
-    }
+    if (input.end === null && findRunning(entries, owner)) return fail("Sudah ada pekerjaan berjalan.", "status");
     const row = firstFreeRow(rows);
     if (row === null) return fail("Lembar Input Harian penuh (3.000 baris). Hubungi admin.");
 
@@ -404,17 +376,19 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
     if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh mengubah pekerjaan orang lain.");
 
     const now = jakartaNow();
-    if (input.date === now.date && input.end !== null && input.end > now.secs) {
-      return fail("Jam selesai belum terjadi. Isi jam yang sudah lewat.", "end");
-    }
-    const clash = overlapping(entries, {
-      id: entry.id, name: entry.name, date: input.date, start: input.start, end: input.end,
-    }, now.secs);
+    const late = checkEntryTiming(input, now);
+    if (late) return fail(late.message, late.field);
+    const clash = findClash(
+      entries,
+      { id: entry.id, name: entry.name, date: input.date, start: input.start, end: input.end },
+      now,
+    );
     if (clash) {
-      return fail(
-        `Bertabrakan dengan “${clash.activity}” (${clockLabel(clash.startSecs!)}–${clash.endSecs === null ? "berjalan" : clockLabel(clash.endSecs)}).`,
-        "start",
-      );
+      return fail(`Bertabrakan dengan “${clash.activity}” (${slotLabel(clash, input.date)}).`, "start");
+    }
+    // Reopening or keeping a task as Proses must not leave the owner with two running at once.
+    if (input.end === null && findRunning(entries, entry.name, entry.id)) {
+      return fail("Sudah ada pekerjaan berjalan.", "status");
     }
     const before = `${entry.date} ${entry.startSecs === null ? "?" : clockLabel(entry.startSecs)}–${entry.endSecs === null ? "…" : clockLabel(entry.endSecs)} ${entry.status} “${entry.activity}” “${entry.description}”`;
     const updated: Entry = {
@@ -434,12 +408,17 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
       endedAt: input.end === null ? null : entry.endedAt,
     };
     await getTransport().writeRanges(entryUpdates(updated, entry.row));
-    if (updated.status === "Selesai") await markTodoDone(entry.id);
-    else if (updated.status === "Tertunda") await markTodoOpen(entry.id);
-    await logAction(
-      user.name, "Koreksi", entry.id,
-      `${input.reason} | sebelum: ${before} | sesudah: ${input.date} ${clockLabel(input.start)}–${input.end === null ? "…" : clockLabel(input.end)} ${input.status}`,
-    );
+    await Promise.all([
+      updated.status === "Selesai"
+        ? markTodoDone(entry.id)
+        : updated.status === "Tertunda"
+          ? markTodoOpen(entry.id)
+          : undefined,
+      logAction(
+        user.name, "Koreksi", entry.id,
+        `${input.reason} | sebelum: ${before} | sesudah: ${input.date} ${clockLabel(input.start)}–${input.end === null ? "…" : clockLabel(input.end)} ${input.status}`,
+      ),
+    ]);
     return { ok: true, value: undefined };
   });
 }
@@ -455,11 +434,13 @@ export function deleteEntry(user: SessionUser, id: string, reason: string): Prom
 
     const range = (a: string, b: string) => `'${TAB.input}'!${a}${entry.row}:${b}${entry.row}`;
     await getTransport().clearRanges([range("A", "F"), range("H", "J"), range("P", "U")]);
-    await markTodoOpen(entry.id);
-    await logAction(
-      user.name, "Hapus", entry.id,
-      `${reason.trim()} | ${entry.name} ${entry.date} ${entry.startSecs === null ? "?" : clockLabel(entry.startSecs)}–${entry.endSecs === null ? "…" : clockLabel(entry.endSecs)} “${entry.activity}” “${entry.description}” bukti: ${entry.links.join(" ")}`,
-    );
+    await Promise.all([
+      markTodoOpen(entry.id),
+      logAction(
+        user.name, "Hapus", entry.id,
+        `${reason.trim()} | ${entry.name} ${entry.date} ${entry.startSecs === null ? "?" : clockLabel(entry.startSecs)}–${entry.endSecs === null ? "…" : clockLabel(entry.endSecs)} “${entry.activity}” “${entry.description}” bukti: ${entry.links.join(" ")}`,
+      ),
+    ]);
     return { ok: true, value: undefined };
   });
 }
@@ -471,8 +452,9 @@ export function appendEvidenceLink(
   rawLink: string,
 ): Promise<Result<string>> {
   return serialized(async () => {
-    const link = safeUrl(rawLink);
-    if (!link) return fail("Link harus berupa URL http atau https yang valid.", "link");
+    const checked = checkEvidenceLink(rawLink);
+    if (!checked.ok) return fail(checked.error, "link");
+    const link = checked.value;
     const { entries } = await loadRows();
     const entry = findById(entries, id);
     if (!entry) return fail("Pekerjaan tidak ditemukan.");
@@ -489,7 +471,16 @@ export function appendEvidenceLink(
   });
 }
 
-/** Lookup for the upload route; permission is checked by the caller. */
+/**
+ * Lookup for the upload route's permission check; the caller checks permission. Uses the
+ * short page cache: only the id, owner and file-name parts are read, and `appendEvidenceLink`
+ * re-reads fresh before it writes, so a stale entry can never be written to.
+ */
 export async function findEntry(id: string): Promise<Entry | undefined> {
-  return findById((await loadRows()).entries, id);
+  return findById(await readAll(), id);
+}
+
+/** Fresh read of every entry, for decisions that delete data (never the cached `readEntries`). */
+export async function readEntriesFresh(): Promise<Entry[]> {
+  return (await loadRows()).entries;
 }
