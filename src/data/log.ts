@@ -20,6 +20,8 @@ export function stamp(epoch: number = Date.now()): string {
  * action it describes, but it is reported to the server log so it is not silent.
  * Penulisan berangkat seketika dan dititipkan ke `after`, jadi respons aksi tidak menunggu
  * satu putaran tulis lagi ke Google (fungsi tetap hidup sampai selesai).
+ * Catatan: dua kejadian dari satu aksi berangkat bersamaan, jadi urutan baris di sheet tidak dijamin
+ * (stempel waktunya tetap benar). Tidak diserialkan agar satu tulis yang macet tidak menahan log lain.
  */
 export async function logAction(
   user: string,

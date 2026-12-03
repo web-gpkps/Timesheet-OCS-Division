@@ -173,8 +173,8 @@ function serialized<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Plan update and audit log run together after the main write. Both settle before the
- * serialized window closes, and a failed plan update is still thrown to the caller.
+ * Rencana diselesaikan di dalam kunci serial dan galatnya tetap dilempar ke pemanggil. Log berangkat bersamaan
+ * dan dititipkan ke after() oleh `logAction`, jadi tidak ditunggu dan galatnya hanya dilaporkan.
  */
 async function alongsideLog(parts: [plan: Promise<void> | undefined, log: Promise<void>]): Promise<void> {
   const [plan] = await Promise.allSettled(parts);

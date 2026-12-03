@@ -62,6 +62,8 @@ export class GoogleSheetsTransport implements SheetsTransport {
       dateTimeRenderOption: "SERIAL_NUMBER",
     });
     const valueRanges = response.data.valueRanges ?? [];
+    // Range yang tidak dijawab tidak boleh dibaca sebagai "kosong": keputusan menulis (baris kosong pertama) bergantung padanya.
+    if (valueRanges.length !== ranges.length) throw new Error("batchGet: jumlah range tidak cocok");
     return ranges.map((_, index) => cells(valueRanges[index]?.values));
   }
 
