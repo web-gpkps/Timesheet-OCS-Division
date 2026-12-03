@@ -12,6 +12,7 @@ import { completeOfflineUpload, deleteOfflineFile, startOfflineUploadSession } f
 import { getUser } from "@/lib/auth";
 import { sameOrigin } from "@/lib/security";
 import { isMemoryTransport } from "@/sheets";
+import { requireFreshMaster } from "@/sheets/freshness";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,7 @@ async function authorize(context: Context) {
 const kindOf = (v: unknown): EvidenceKind | null => (v === "photo" || v === "document" ? v : null);
 
 export async function POST(request: Request, context: Context) {
+  requireFreshMaster(); // sebelum autentikasi: request ini tidak boleh memakai master basi
   const blocked = unavailable(request);
   if (blocked) return blocked;
   try {
@@ -89,6 +91,7 @@ export async function POST(request: Request, context: Context) {
 }
 
 export async function PATCH(request: Request, context: Context) {
+  requireFreshMaster(); // sebelum autentikasi: request ini tidak boleh memakai master basi
   const blocked = unavailable(request);
   if (blocked) return blocked;
   try {

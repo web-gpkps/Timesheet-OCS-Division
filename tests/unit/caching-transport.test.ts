@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CachingTransport } from "../../src/sheets/caching-transport";
 import { MemorySheetsTransport } from "../../src/sheets/memory-transport";
-import { MASTER_STALE_MS, MASTER_TTL_MS, staleAllowed } from "../../src/sheets/stale-policy";
+import { FreshRequests, MASTER_STALE_MS, MASTER_TTL_MS, mayServeStale, staleAllowed } from "../../src/sheets/stale-policy";
 import { SwrCell } from "../../src/sheets/swr-cell";
 import type { CellValue, RangeUpdate, SheetsTransport } from "../../src/sheets/transport";
 
@@ -707,8 +707,24 @@ describe("kebijakan basi master: hanya render GET (D17)", () => {
     assert.equal(staleAllowed(headers({ ...RSC_FETCH, "content-length": "0" })), false, "POST tanpa badan (content-length saja)");
     assert.equal(staleAllowed(headers({ ...RSC_FETCH, origin: "http://x" })), false, "origin hanya dikirim untuk non-GET");
     assert.equal(staleAllowed(headers({ accept: "text/html", "content-length": "120" })), false, "form POST dokumen");
+    assert.equal(staleAllowed(headers({ ...RSC_FETCH, "transfer-encoding": "chunked" })), false, "badan chunked tanpa content-length");
+    assert.equal(staleAllowed(headers({ accept: "text/html", "transfer-encoding": "chunked" })), false, "PATCH chunked berpura-pura dokumen");
     assert.equal(staleAllowed(headers({ accept: "*/*" })), false, "klien tanpa sec-fetch: ragu berarti segar");
     assert.equal(staleAllowed(headers({})), false, "tanpa petunjuk: ragu berarti segar");
+  });
+
+  it("penanda eksplisit route handler memaksa segar walau header terlihat seperti render GET", () => {
+    const requests = new FreshRequests();
+    const patch = {};   // request PATCH /api/evidence yang memanggil requireFreshMaster() paling awal
+    const render = {};  // request render halaman biasa
+    requests.require(patch);
+    const spoofed = headers({ ...RSC_FETCH }); // klien sengaja memalsukan sec-fetch-* dan tanpa badan-penanda
+    assert.equal(staleAllowed(spoofed), true, "header saja memang lolos (itu sebabnya perlu penanda)");
+    assert.equal(mayServeStale(spoofed, requests, patch), false, "penanda menang atas header");
+    assert.equal(mayServeStale(headers({ accept: "text/html" }), requests, patch), false, "juga untuk accept: text/html");
+    assert.equal(mayServeStale(spoofed, requests, render), true, "request lain tidak terpengaruh");
+    assert.equal(mayServeStale(spoofed, requests, undefined), false, "request yang tidak dikenal: segar");
+    assert.equal(mayServeStale(headers(ACTION), requests, render), false, "header tetap lapis kedua");
   });
 
   /** Sel dengan keputusan basi yang bisa diubah per request, seperti `master.ts`. */

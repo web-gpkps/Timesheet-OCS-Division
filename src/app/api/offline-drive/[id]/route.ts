@@ -2,6 +2,7 @@ import { receiveOfflineChunk, serveOfflineFile } from "@/drive/offline-evidence"
 import { getUser } from "@/lib/auth";
 import { sameOrigin } from "@/lib/security";
 import { isMemoryTransport } from "@/sheets";
+import { requireFreshMaster } from "@/sheets/freshness";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ async function gate(): Promise<Response | null> {
 }
 
 export async function PUT(request: Request, context: Context) {
+  requireFreshMaster(); // sebelum autentikasi: request ini tidak boleh memakai master basi
   const blocked = await gate();
   if (blocked) return blocked;
   if (!sameOrigin(request)) return Response.json({ error: "Permintaan upload tidak valid." }, { status: 403 });

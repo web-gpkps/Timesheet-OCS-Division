@@ -1,14 +1,14 @@
 import "server-only";
 
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { roleFromLabel } from "@/domain/access";
 import type { Activity, Holiday, Person, Role } from "@/domain/types";
 import { ROLE_LABEL } from "@/domain/types";
 import { serialToDate } from "@/lib/time";
 import { getTransport, runInBackground } from "@/sheets";
 import { TAB } from "@/sheets/config";
-import { markStale } from "@/sheets/freshness";
-import { MASTER_STALE_MS, MASTER_TTL_MS, staleAllowed } from "@/sheets/stale-policy";
+import { freshRequests, markStale, requestKey } from "@/sheets/freshness";
+import { MASTER_STALE_MS, MASTER_TTL_MS, mayServeStale } from "@/sheets/stale-policy";
 import { SwrCell } from "@/sheets/swr-cell";
 import type { CellValue } from "@/sheets/transport";
 
@@ -48,10 +48,13 @@ const store = globalThis as typeof globalThis & { __tsMasterCell?: SwrCell<Maste
 /** Waktu baca tertua di antara range yang membentuk sebuah `MasterData` (cadangan Google lebih tua dari saat pemuatan). */
 const bornAt = new WeakMap<MasterData, number>();
 
-/** Daftar putih: hanya render halaman GET yang boleh basi. Di luar request atau bila ragu: segar. */
+/**
+ * Hanya render halaman GET yang boleh basi: tidak ada penanda eksplisit dari route handler non-GET
+ * (`requireFreshMaster`) dan header lolos daftar putih. Di luar request atau bila ragu: segar.
+ */
 async function requestMayBeStale(): Promise<boolean> {
   try {
-    return staleAllowed(await headers());
+    return mayServeStale(await headers(), freshRequests(), requestKey());
   } catch {
     return false;
   }
@@ -85,11 +88,7 @@ export function readMaster(): Promise<MasterData> {
  * sepanjang satu request; di luar request ia melempar galat dan identitasnya tidak diketahui (jalan aman: menunggu).
  */
 function requestScope(): object | undefined {
-  try {
-    return cookies();
-  } catch {
-    return undefined;
-  }
+  return requestKey();
 }
 
 /**
