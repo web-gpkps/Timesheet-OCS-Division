@@ -9,7 +9,8 @@ import { requireUser } from "@/lib/auth";
 import { formatDateLong, formatHours, jakartaNow } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Hari ini" };
+// `template` di layout tidak berlaku untuk halaman di segmen yang sama dengan layout itu.
+export const metadata = { title: { absolute: "Hari ini · Timesheet OCS" } };
 
 export default async function TodayPage() {
   const user = await requireUser();
