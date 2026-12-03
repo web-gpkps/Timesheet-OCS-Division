@@ -12,7 +12,8 @@ export function AppShell({
   children,
 }: {
   user: SessionUser;
-  active: Tab;
+  /** Kosong untuk halaman yang bukan salah satu menu (mis. ganti kata sandi). */
+  active?: Tab;
   children: React.ReactNode;
 }) {
   const manager = isManager(user.role);
@@ -42,11 +43,11 @@ export function AppShell({
             {user.name}
             <small>{ROLE_LABEL[user.role]}</small>
           </span>
-          <Link href="/ganti-pin" className="btn small" style={{ background: "transparent", color: "#eaf1ef", borderColor: "#46636d" }}>
+          <Link href="/ganti-pin" className="btn small ghost">
             Ganti kata sandi
           </Link>
           <form action={logoutAction}>
-            <button className="btn small" style={{ background: "transparent", color: "#eaf1ef", borderColor: "#46636d" }}>
+            <button className="btn small ghost">
               Keluar
             </button>
           </form>
