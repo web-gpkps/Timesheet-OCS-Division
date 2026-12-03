@@ -571,6 +571,50 @@ describe("SwrCell (data master dan sesi)", () => {
     assert.equal(await second, "nonaktif");
   });
 
+  it("request yang memulai penyegaran tetap mendapat nilai lama yang sama; request lain menunggu", async () => {
+    let t = 0;
+    let current: object | undefined;
+    let version = "v1";
+    const gate: { current: Promise<void> | null } = { current: null };
+    const cell = new SwrCell<string>({
+      ttlMs: 20_000, staleMs: 600_000, now: () => t,
+      scope: () => current,
+      load: async () => { const value = version; await gate.current; return value; },
+    });
+    await cell.read();
+    version = "v2";
+    t = 30_000;
+    const hold = deferred();
+    gate.current = hold.promise;
+
+    const requestA = {};
+    current = requestA;
+    assert.equal(await cell.read(), "v1");        // pemanggil pertama: memulai penyegaran
+    assert.equal(await cell.read(), "v1");        // pemanggil kedua di request yang sama: tidak menunggu
+
+    current = {};                                 // request lain
+    let other: string | undefined;
+    const waiting = cell.read().then((v) => { other = v; });
+    await settle();
+    assert.equal(other, undefined);
+    hold.release();
+    await waiting;
+    assert.equal(other, "v2");
+  });
+
+  it("tanpa identitas request pemanggil kedua tetap menunggu (jalan aman)", async () => {
+    const { cell, source, gate, at } = build();
+    await cell.read();
+    source.account = "nonaktif";
+    at(30_000);
+    const hold = deferred();
+    gate.current = hold.promise;
+    assert.equal(await cell.read(), "aktif");
+    const second = cell.read();
+    hold.release();
+    assert.equal(await second, "nonaktif");
+  });
+
   it("lebih tua dari staleMs: menunggu baca, bukan data lama", async () => {
     const { cell, source, loads, at, staleCount } = build();
     await cell.read();

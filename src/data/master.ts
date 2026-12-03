@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cookies } from "next/headers";
 import { roleFromLabel } from "@/domain/access";
 import type { Activity, Holiday, Person, Role } from "@/domain/types";
 import { ROLE_LABEL } from "@/domain/types";
@@ -47,6 +48,7 @@ function cell(): SwrCell<MasterData> {
     ttlMs: TTL_MS,
     staleMs: STALE_MS,
     load: (mode) => load(mode === "cold" ? TTL_MS : 0),
+    scope: requestScope,
     background: runInBackground,
     onStale: markStale,
   }));
@@ -58,6 +60,20 @@ export function invalidateMaster(): void {
 
 export function readMaster(): Promise<MasterData> {
   return cell().read();
+}
+
+/**
+ * Satu request memakai satu jawaban: `userByName` (di `getUser`) dan halaman/aksi sama-sama memanggil `readMaster`.
+ * Tanpa identitas request, pemanggil kedua melihat penyegaran yang baru dimulai pemanggil pertama dan
+ * menunggunya, sehingga halaman atau aksi tetap menunggu Google. `cookies()` mengembalikan promise yang sama
+ * sepanjang satu request; di luar request ia melempar galat dan identitasnya tidak diketahui (jalan aman: menunggu).
+ */
+function requestScope(): object | undefined {
+  try {
+    return cookies();
+  } catch {
+    return undefined;
+  }
 }
 
 /**

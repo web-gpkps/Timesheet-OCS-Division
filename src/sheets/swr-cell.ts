@@ -9,6 +9,12 @@ export interface SwrCellOptions<T> {
    */
   load: (mode: "cold" | "refresh") => Promise<T>;
   now?: () => number;
+  /**
+   * Identitas request yang sedang berjalan (objek yang sama untuk semua pemanggil dalam satu request, `undefined`
+   * bila tidak diketahui). Pemanggil dari request yang memulai penyegaran tetap mendapat nilai lama yang sama,
+   * bukan menunggu penyegarannya sendiri; request lain menunggu.
+   */
+  scope?: () => object | undefined;
   background?: (task: Promise<unknown>) => void;
   onStale?: () => void;
 }
@@ -17,6 +23,7 @@ interface Held<T> {
   at: number;
   value: Promise<T>;
   refreshing?: Promise<T>;
+  refreshedFor?: object;
 }
 
 /**
@@ -42,9 +49,12 @@ export class SwrCell<T> {
     if (!held) return this.start("cold");
     const age = this.now() - held.at;
     if (age < this.options.ttlMs) return held.value;
-    if (held.refreshing) return held.refreshing;
+    const scope = this.options.scope?.();
+    if (held.refreshing) {
+      return scope !== undefined && scope === held.refreshedFor ? held.value : held.refreshing;
+    }
     if (age < this.options.staleMs) {
-      this.refresh(held);
+      this.refresh(held, scope);
       return held.value;
     }
     return this.start("refresh");
@@ -59,10 +69,11 @@ export class SwrCell<T> {
     return held.value;
   }
 
-  private refresh(held: Held<T>): void {
+  private refresh(held: Held<T>, scope: object | undefined): void {
     const startedAt = this.now();
     const refreshing = this.options.load("refresh");
     held.refreshing = refreshing;
+    held.refreshedFor = scope;
     this.options.onStale?.();
     const settled = refreshing.then(
       (value) => {
