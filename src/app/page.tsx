@@ -5,6 +5,7 @@ import { readMaster } from "@/data/master";
 import { readTodos } from "@/data/todos";
 import { isAdmin, visiblePeople } from "@/domain/access";
 import { toEntryRow } from "@/domain/to-row";
+import type { EntryView } from "@/domain/types";
 import { requireUser } from "@/lib/auth";
 import { formatDateLong, formatHours, jakartaNow } from "@/lib/time";
 
@@ -12,9 +13,22 @@ export const dynamic = "force-dynamic";
 // `template` di layout tidak berlaku untuk halaman di segmen yang sama dengan layout itu.
 export const metadata = { title: { absolute: "Hari ini · Timesheet OCS" } };
 
+/** Pekerjaan berjalan di atas, lalu menurut jam mulai; entri tanpa jam mulai di akhir. */
+function byStart(a: EntryView, b: EntryView): number {
+  if (a.running !== b.running) return a.running ? -1 : 1;
+  if (a.startSecs === b.startSecs) return 0;
+  if (a.startSecs === null) return 1;
+  if (b.startSecs === null) return -1;
+  return a.startSecs - b.startSecs;
+}
+
 export default async function TodayPage() {
-  const user = await requireUser();
-  const [master, entries, todos] = await Promise.all([readMaster(), readEntries(), readTodos()]);
+  const [user, master, entries, todos] = await Promise.all([
+    requireUser(),
+    readMaster(),
+    readEntries(),
+    readTodos(),
+  ]);
   const now = jakartaNow();
   const today = now.date;
 
@@ -27,6 +41,7 @@ export default async function TodayPage() {
   const running = views.find((e) => e.name === user.name && e.running) ?? null;
   const visibleToday = [...todayViews];
   if (running && running.date !== today) visibleToday.push(running);
+  visibleToday.sort(byStart);
 
   const me = master.people.find((p) => p.name === user.name);
   const target = me?.hoursPerDay ?? 6;
@@ -60,7 +75,10 @@ export default async function TodayPage() {
       (t) =>
         t.name === user.name &&
         t.status !== "Batal" &&
-        (t.date === today || (t.date < today && (t.status === "Belum" || t.status === "Berjalan"))),
+        (t.date === today ||
+          (t.date < today && (t.status === "Belum" || t.status === "Berjalan")) ||
+          // Rencana bertanggal nanti tampil di "Rencana mendatang" supaya bisa dilihat dan dibatalkan.
+          (t.date > today && t.status === "Belum")),
     )
     .map((t) => ({ id: t.id, date: t.date, activity: t.activity, description: t.description, status: t.status }));
 

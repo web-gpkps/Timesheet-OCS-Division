@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { finishAction, startAction } from "@/app/actions";
-import { formatClock, formatElapsed, jakartaNow } from "@/lib/time";
+import { durationHours, formatClock, formatElapsed, formatHours, jakartaNow } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
 import { Dialog, Field } from "./Dialog";
-import { useRunner, useServerNow } from "./use-runner";
+import { ElapsedClock, WallClock, elapsedMs, useServerClock } from "./Elapsed";
+import { useRunner } from "./use-runner";
 
 export interface RunningInfo {
   id: string;
@@ -34,7 +35,7 @@ export function TimerPanel({
   /** Opens the correction dialog for a task left running from an earlier day. */
   onCorrect: (id: string) => void;
 }) {
-  const now = useServerNow(serverEpoch);
+  const serverNow = useServerClock(serverEpoch);
   const start = useRunner();
   const finish = useRunner();
   const [activity, setActivity] = useState("");
@@ -43,12 +44,17 @@ export function TimerPanel({
   const [status, setStatus] = useState<"Selesai" | "Tertunda">("Selesai");
   const [note, setNote] = useState("");
   const [finalText, setFinalText] = useState("");
+  // Lama berjalan saat dialog dibuka; jam yang berdetak tidak ikut ke dalam dialog.
+  const [elapsedAtOpen, setElapsedAtOpen] = useState(0);
+
+  const submitStart = () =>
+    start.run(() => startAction({ activity, description }), () => setDescription(""), {
+      success: `Pekerjaan dimulai: ${activity}.`,
+      refreshOnError: true,
+    });
 
   if (running) {
     const stale = running.date !== today;
-    const elapsedMs = running.startedAt !== null
-      ? now - running.startedAt
-      : Math.max(0, (jakartaNow(now).secs - running.startSecs) * 1000);
 
     return (
       <>
@@ -57,9 +63,7 @@ export function TimerPanel({
           <span className="pulse" aria-hidden />
           Sedang dikerjakan
         </h2>
-        <div className="clock" role="timer" aria-live="off">
-          {stale ? "--:--:--" : formatElapsed(elapsedMs)}
-        </div>
+        <ElapsedClock serverEpoch={serverEpoch} running={running} stale={stale} />
         <p className="what">{running.activity}</p>
         <p className="sub">
           {running.description} · mulai {formatClock(running.startSecs)}
@@ -77,7 +81,15 @@ export function TimerPanel({
           </div>
         ) : (
           <div style={{ marginTop: 18 }}>
-            <button className="btn stop big" onClick={() => { finish.clear(); setFinalText(running.description); setFinishing(true); }}>
+            <button
+              className="btn stop big"
+              onClick={() => {
+                finish.clear();
+                setFinalText(running.description);
+                setElapsedAtOpen(elapsedMs(running, serverNow()));
+                setFinishing(true);
+              }}
+            >
               Selesai
             </button>
           </div>
@@ -88,7 +100,7 @@ export function TimerPanel({
           open={finishing}
           onClose={() => setFinishing(false)}
           title="Akhiri pekerjaan"
-          description={`${running.activity}, berjalan ${formatElapsed(elapsedMs)}`}
+          description={`${running.activity}, berjalan ${formatElapsed(elapsedAtOpen)}`}
           footer={
             <>
               <button className="btn" onClick={() => setFinishing(false)} disabled={finish.pending}>
@@ -97,12 +109,18 @@ export function TimerPanel({
               <button
                 className="btn go"
                 disabled={finish.pending}
-                onClick={() =>
+                onClick={() => {
+                  // Perkiraan di klien; jam selesai yang sah dicatat server.
+                  const took = formatHours(durationHours(running.startSecs, jakartaNow(serverNow()).secs));
                   finish.run(
                     () => finishAction(running.id, { status, note, description: finalText }),
                     () => { setFinishing(false); setNote(""); setStatus("Selesai"); },
-                  )
-                }
+                    {
+                      success: status === "Tertunda" ? `Pekerjaan ditandai tertunda, ${took}.` : `Pekerjaan selesai, ${took}.`,
+                      refreshOnError: true,
+                    },
+                  );
+                }}
               >
                 {finish.pending ? "Menyimpan…" : "Simpan dan hentikan jam"}
               </button>
@@ -140,9 +158,7 @@ export function TimerPanel({
   return (
     <section className="deck" aria-label="Mulai pekerjaan">
       <h2>Mulai pekerjaan</h2>
-      <div className="clock" aria-hidden>
-        {formatClock(jakartaNow(now).secs, true)}
-      </div>
+      <WallClock serverEpoch={serverEpoch} />
       <p className="sub" style={{ marginBottom: 16 }}>
         Jam mulai dicatat otomatis saat Anda menekan tombol.
       </p>
@@ -156,9 +172,9 @@ export function TimerPanel({
           placeholder="Contoh: Cek 14 laporan baru, 2 dieskalasi ke CGK"
           onChange={(e) => setDescription(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !start.pending) {
-              start.run(() => startAction({ activity, description }), () => setDescription(""));
-            }
+            // Enter yang menutup komposisi IME (Jepang, Mandarin, Korea) bukan perintah Mulai.
+            // Safari melaporkannya dengan isComposing=false tetapi keyCode 229.
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && !start.pending) submitStart();
           }}
         />
       </Field>
@@ -166,7 +182,7 @@ export function TimerPanel({
       <button
         className="btn go big"
         disabled={start.pending}
-        onClick={() => start.run(() => startAction({ activity, description }), () => setDescription(""))}
+        onClick={submitStart}
       >
         {start.pending ? "Memulai…" : "Mulai"}
       </button>

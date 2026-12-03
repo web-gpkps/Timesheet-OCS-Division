@@ -364,6 +364,34 @@ td.short { background: var(--amber-wash); }
 /* Jangan mengubah aturan di atas penanda; pakai token :root yang ada, tanpa warna hex baru. */
 /* ------------------------------------------------------------------------------------- */
 
+/* Rencana kerja: teks menyusut dulu, baris galat dan konfirmasi turun ke baris sendiri. */
+.todo li { flex-wrap: wrap; }
+.todo .txt { flex: 1 1 10rem; overflow-wrap: anywhere; }
+.todo .row-err { flex: 1 0 100%; margin: 0; }
+.todo .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 0 100%; }
+.todo .confirm span { font-weight: 600; flex: 1 0 100%; }
+.todo-hint { padding: 12px 18px 0; }
+.upcoming { border-top: 1px solid var(--line-soft); }
+.upcoming h3 { font-size: 14px; font-weight: 600; color: var(--muted); padding: 12px 18px 0; }
+
+/* Garis waktu: blok adalah tombol; jenis pekerjaan dibedakan juga oleh tekstur, bukan hanya warna. */
+.ribbon .seg { min-width: 12px; font-family: inherit; text-align: left; cursor: pointer; }
+.ribbon .seg.adhoc { background: repeating-linear-gradient(45deg, var(--slate) 0 6px, color-mix(in srgb, var(--slate) 65%, var(--tarmac)) 6px 12px); }
+.ribbon .seg.leave { box-shadow: inset 0 0 0 1px var(--muted); }
+.ribbon .seg.picked { outline: 2px solid var(--tarmac); outline-offset: 1px; z-index: 2; }
+.ribbon .seg:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; z-index: 3; }
+.ribbon .now { pointer-events: none; }
+.ribbon .who-l .me { font-style: normal; font-weight: 400; color: var(--muted); }
+.ribbon-info { margin: 12px 0 0; padding: 8px 12px; min-height: 3.4em; font-size: 13.5px; line-height: 1.4; background: var(--concrete); border-left: 3px solid var(--green-deep); border-radius: 0 var(--r) var(--r) 0; overflow-wrap: anywhere; }
+.legend { list-style: none; padding: 0; margin-bottom: 0; }
+.legend li { display: inline-flex; align-items: center; }
+.legend i { border: 1px solid var(--muted); }
+.legend i.k-plan { background: var(--green-deep); }
+.legend i.k-adhoc { background: repeating-linear-gradient(45deg, var(--slate) 0 3px, color-mix(in srgb, var(--slate) 65%, var(--tarmac)) 3px 6px); }
+.legend i.k-leave { background: repeating-linear-gradient(135deg, #9db8ab, #9db8ab 3px, #b9d0c4 3px, #b9d0c4 6px); }
+.legend i.k-run { background: var(--amber); }
+@media (max-width: 640px) { .ribbon .axis, .ribbon .lane { grid-template-columns: 92px 1fr; } }
+
 /* ── f3-entries ── */
 /* Paket f3 (entri dan Riwayat) menulis aturan baru hanya di antara penanda ini dan penanda f4-admin. */
 /* Jangan mengubah aturan di atas penanda; pakai token :root yang ada, tanpa warna hex baru. */
