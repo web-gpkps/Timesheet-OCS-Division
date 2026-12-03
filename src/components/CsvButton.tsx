@@ -31,7 +31,8 @@ export function CsvButton({ rows, filename }: { rows: readonly EntryRow[]; filen
     a.href = url;
     a.download = filename;
     a.click();
-    URL.revokeObjectURL(url);
+    // Safari mulai mengunduh setelah handler selesai; mencabut URL seketika bisa menghasilkan berkas kosong.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
   return (
     <button className="btn small no-print" onClick={download} disabled={rows.length === 0}>
