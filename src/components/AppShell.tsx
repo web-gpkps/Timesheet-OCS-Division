@@ -5,6 +5,10 @@ import { ROLE_LABEL, type SessionUser } from "@/domain/types";
 import { PresentToggle } from "./PresentToggle";
 import { StaleMarker } from "./StaleMarker";
 
+/** Dua huruf awal untuk lencana nama: "Melisa Zahara" → "MZ". */
+const initials = (name: string): string =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
+
 type Tab = "today" | "history" | "report" | "settings";
 
 /** Frame for every signed-in page. Rekap and Pengaturan are shown only to managers. */
@@ -42,10 +46,6 @@ export function AppShell({
         </nav>
         <div className="who">
           <PresentToggle />
-          <span>
-            {user.name}
-            <small>{ROLE_LABEL[user.role]}</small>
-          </span>
           <Link href="/ganti-pin" className="btn small ghost">
             Ganti kata sandi
           </Link>
@@ -54,6 +54,14 @@ export function AppShell({
               Keluar
             </button>
           </form>
+          <span className="who-sep" aria-hidden />
+          <span className="who-me">
+            <span className="avatar" aria-hidden>{initials(user.name)}</span>
+            <span className="who-text">
+              <b>{user.name}</b>
+              <small>{ROLE_LABEL[user.role]}</small>
+            </span>
+          </span>
         </div>
       </header>
       <main className="page">

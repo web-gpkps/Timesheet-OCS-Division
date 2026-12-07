@@ -337,12 +337,22 @@ export function EvidenceDialog({
   const [uploadError, setUploadError] = useState("");
   const [uploaded, setUploaded] = useState(false);
   const [linkSaved, setLinkSaved] = useState(false);
+  // Hasil unggah ditampilkan besar (centang / silang) lalu dialog menutup sendiri.
+  const [outcome, setOutcome] = useState<{ ok: boolean; message: string } | null>(null);
   const refresh = useRunner();
 
   useEffect(() => {
-    link.clear(); setUrl(""); setFile(null); setProgress(null); setUploadError(""); setUploaded(false); setLinkSaved(false); setTab("photo");
+    link.clear(); setUrl(""); setFile(null); setProgress(null); setUploadError(""); setUploaded(false); setLinkSaved(false); setTab("photo"); setOutcome(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry?.id, update?.at]);
+
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!outcome) return;
+    const timer = setTimeout(() => onCloseRef.current(), outcome.ok ? 1800 : 3200);
+    return () => clearTimeout(timer);
+  }, [outcome]);
 
   const shown = update ? update.links : entry?.links ?? [];
 
@@ -402,10 +412,13 @@ export function EvidenceDialog({
       onUploaded?.(entry.id, saved, TAB_LABEL[tab]);
       setUploaded(true);
       setFile(null);
+      setOutcome({ ok: true, message: "Evidence terupload" });
       // Reload the list from the sheet. Toast too: the dialog stays open, so the banner alone is not announced.
       refresh.run(async () => ({ ok: true }), undefined, { success: "File terunggah dan link-nya tersimpan." });
     } catch (error) {
-      setUploadError(error instanceof Error ? error.message : "Upload gagal.");
+      const message = error instanceof Error ? error.message : "Upload gagal.";
+      setUploadError(message);
+      setOutcome({ ok: false, message });
     } finally {
       setProgress(null);
     }
@@ -427,13 +440,22 @@ export function EvidenceDialog({
       description={entry ? (update ? `Update progress: ${update.text}` : `${entry.activity}: ${entry.description}`) : undefined}
       footer={<button className="btn" onClick={onClose}>Tutup</button>}
     >
-      {entry && shown.length > 0 && (
+      {outcome && (
+        <div className={`upload-result ${outcome.ok ? "ok" : "fail"}`} role={outcome.ok ? "status" : "alert"}>
+          <span className="upload-result-ico" aria-hidden>{outcome.ok ? "✓" : "✕"}</span>
+          <b>{outcome.ok ? "Evidence terupload" : "Evidence gagal diupload"}</b>
+          {!outcome.ok && <p>{outcome.message}</p>}
+        </div>
+      )}
+      {!outcome && entry && shown.length > 0 && (
         <ul style={{ margin: "0 0 14px", paddingLeft: 18 }}>
           {evidenceLabels(shown, kinds).map((label, i) => (
             <li key={shown[i]}><a href={shown[i]} target="_blank" rel="noopener noreferrer">{update ? `Evidence ${i + 1}` : label}</a></li>
           ))}
         </ul>
       )}
+      {!outcome && (
+        <>
       {entry && update && shown.length > 0 && !uploaded && (
         <p className="banner warn" role="note" style={{ marginBottom: 14 }}>
           Update ini sudah punya evidence. Satu update hanya menyimpan satu evidence, jadi evidence yang Anda kirim sekarang
@@ -500,6 +522,8 @@ export function EvidenceDialog({
           <button className="btn go" disabled={!file || progress !== null} onClick={upload}>
             {progress !== null ? "Uploading…" : "Upload"}
           </button>
+        </>
+      )}
         </>
       )}
     </Dialog>

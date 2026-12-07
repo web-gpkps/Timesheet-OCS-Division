@@ -169,7 +169,7 @@ async function main() {
   const pegawai = await transport.readRange(`'${TAB.pegawai}'!A5:D12`);
   const akun = await transport.readRange(`'${TAB.akun}'!A2:H`);
   const existing = new Map(akun.map((r, i) => [String(r[0] ?? ""), { row: i + 2, hasHash: !!r[2] }]));
-  const adminName = (process.env.SETUP_ADMIN_NAME ?? "Meliza Zahara").trim();
+  const adminName = (process.env.SETUP_ADMIN_NAME ?? "Melisa Zahara").trim();
   const issued: string[] = [];
   const toAppend: (string | number)[][] = [];
 

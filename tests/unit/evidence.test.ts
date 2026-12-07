@@ -52,8 +52,8 @@ test("only http(s) links are kept, one per line", () => {
 });
 
 test("Drive file names are safe and recognisable", () => {
-  const name = evidenceFileName("Laporan ../Q1 final.pdf", { date: "2027-01-04", person: "Meliza Zahara", activity: "Monitoring ONECLICK (harian)" });
-  assert.match(name, /^2027-01-04_Meliza-Zahara_Monitoring-ONECLICK-harian_/);
+  const name = evidenceFileName("Laporan ../Q1 final.pdf", { date: "2027-01-04", person: "Melisa Zahara", activity: "Monitoring ONECLICK (harian)" });
+  assert.match(name, /^2027-01-04_Melisa-Zahara_Monitoring-ONECLICK-harian_/);
   assert.ok(name.endsWith(".pdf"));
   assert.ok(!name.includes("/") && !name.includes(".."));
 });
@@ -66,10 +66,10 @@ test("A1 ranges parse, including open-ended ones", () => {
 test("memory sheet writes only the cells it is given and trims blanks on read", async () => {
   const t = new MemorySheetsTransport({ "Input Harian": [[], [], [], ["h"]] });
   await t.writeRanges([
-    { range: "'Input Harian'!A5:F5", values: [[46391, "Meliza", "Kegiatan", "Uraian", 0.3333, ""]] },
+    { range: "'Input Harian'!A5:F5", values: [[46391, "Melisa", "Kegiatan", "Uraian", 0.3333, ""]] },
     { range: "'Input Harian'!H5:J5", values: [["Proses", "", ""]] },
   ]);
-  assert.deepEqual(await t.readRange("'Input Harian'!A5:U3004"), [[46391, "Meliza", "Kegiatan", "Uraian", 0.3333, "", "", "Proses"]]);
+  assert.deepEqual(await t.readRange("'Input Harian'!A5:U3004"), [[46391, "Melisa", "Kegiatan", "Uraian", 0.3333, "", "", "Proses"]]);
   await t.clearRanges(["'Input Harian'!A5:F5", "'Input Harian'!H5:J5"]);
   assert.deepEqual(await t.readRange("'Input Harian'!A5:U3004"), []);
   await t.appendRows("Log", [["a"], ["b"]]);

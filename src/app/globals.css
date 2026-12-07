@@ -74,8 +74,15 @@ a { color: var(--green-ink); }
 }
 .nav a:hover { color: #fff; }
 .nav a[aria-current="page"] { color: #fff; border-bottom-color: var(--lime); }
-.who { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 14px; }
+.who { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .who small { display: block; color: var(--concrete); font-size: 12px; line-height: 1.2; }
+/* Identitas di ujung kanan: lencana inisial + nama + peran, dipisah garis tipis dari tombol aksi. */
+.who-sep { align-self: center; width: 1px; height: 28px; margin: 0 4px; background: rgba(255, 255, 255, .28); }
+.who-me { display: flex; align-items: center; gap: 10px; padding: 4px 14px 4px 4px; border-radius: 999px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .2); min-width: 0; }
+.who-me .avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--lime); color: var(--tarmac); font-weight: 700; font-size: 13px; letter-spacing: .02em; }
+.who-me .who-text { display: grid; line-height: 1.2; min-width: 0; text-align: left; }
+.who-me .who-text b { font-weight: 600; font-size: 14px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) { .who { flex-wrap: wrap; justify-content: flex-end; } .who-sep { display: none; } .who-me { order: -1; } }
 .who form { margin: 0; }
 .topbar .btn.ghost { background: transparent; color: #fff; border-color: var(--green-wash); }
 .topbar .btn.ghost:hover { background: var(--tarmac-2); border-color: #fff; }
@@ -699,3 +706,14 @@ table.t td.act .row { gap: 6px; flex-wrap: nowrap; }
 table.grid th .sub { display: block; font-weight: 400; }
 table.grid td.date .hol { display: block; max-width: 12em; white-space: normal; }
 td .flag { display: block; font-size: 11px; font-weight: 600; line-height: 1.2; }
+
+/* Hasil unggah evidence: centang besar (berhasil) atau silang besar (gagal), lalu dialog menutup sendiri. */
+.upload-result { display: grid; justify-items: center; gap: 10px; padding: 26px 12px 30px; text-align: center; }
+.upload-result-ico { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; font-size: 62px; line-height: 1; font-weight: 700; color: #fff; animation: upload-pop .28s ease-out; }
+.upload-result.ok .upload-result-ico { background: var(--green); }
+.upload-result.fail .upload-result-ico { background: #d92d20; }
+.upload-result b { font-size: 21px; color: #12332a; }
+.upload-result.fail b { color: #b42318; }
+.upload-result p { margin: 0; max-width: 34em; color: var(--tarmac); overflow-wrap: anywhere; }
+@keyframes upload-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .upload-result-ico { animation: none; } }

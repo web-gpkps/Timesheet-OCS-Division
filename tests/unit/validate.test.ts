@@ -68,14 +68,14 @@ const person = (name: string, role: Person["role"]): Person => ({
   name, jabatan: role === "head" ? "Customer Service Division Head (OCS)" : "Customer Service Analyst",
   hoursPerDay: 6, role, active: true, hasPin: true, mustChangePin: false, row: 5,
 });
-const team = [person("Agatha", "head"), person("Meliza", "admin"), person("Safitri", "analyst"), person("Budi", "analyst")];
+const team = [person("Agatha", "head"), person("Melisa", "admin"), person("Safitri", "analyst"), person("Budi", "analyst")];
 const as = (name: string, role: SessionUser["role"]): SessionUser => ({ name, role, jabatan: "", mustChangePin: false });
 
 test("analysts never see the Division Head; the Admin Analyst sees everyone", () => {
   const safitri = visiblePeople(as("Safitri", "analyst"), team).map((p) => p.name).sort();
-  assert.deepEqual(safitri, ["Budi", "Meliza", "Safitri"]);
-  const meliza = visiblePeople(as("Meliza", "admin"), team).map((p) => p.name).sort();
-  assert.deepEqual(meliza, ["Agatha", "Budi", "Meliza", "Safitri"]);
+  assert.deepEqual(safitri, ["Budi", "Melisa", "Safitri"]);
+  const melisa = visiblePeople(as("Melisa", "admin"), team).map((p) => p.name).sort();
+  assert.deepEqual(melisa, ["Agatha", "Budi", "Melisa", "Safitri"]);
   assert.equal(isManager("admin"), true);
   assert.equal(isManager("analyst"), false);
 });
@@ -88,8 +88,8 @@ test("PIN hashing verifies only the right PIN", () => {
 });
 
 test("session tokens reject tampering and expiry", () => {
-  const token = createSessionToken("Meliza Zahara", 1_000_000);
-  assert.equal(readSessionToken(token, 1_000_000 + 1000), "Meliza Zahara");
+  const token = createSessionToken("Melisa Zahara", 1_000_000);
+  assert.equal(readSessionToken(token, 1_000_000 + 1000), "Melisa Zahara");
   assert.equal(readSessionToken(token + "x", 1_000_000), null);
   const [body, sig] = token.split(".");
   const forged = Buffer.from(JSON.stringify({ n: "Agatha Tri Daryanti", e: 9_999_999_999 })).toString("base64url");
@@ -106,7 +106,7 @@ const clock = (hhmm: string): number => {
 };
 const at = (date: string, hhmm: string) => ({ date, secs: clock(hhmm) });
 const slot = (date: string, start: string, end: string | null) => ({
-  name: "Meliza", date, start: clock(start), end: end === null ? null : clock(end),
+  name: "Melisa", date, start: clock(start), end: end === null ? null : clock(end),
 });
 
 test("R15a: a finished entry whose absolute end has not happened is refused, midnight crossing included", () => {
@@ -143,14 +143,14 @@ test("R16: findRunning sees the owner's open work and can exclude the entry bein
   const e = (id: string, name: string, endSecs: number | null, status: "Proses" | "Selesai") => ({
     id, name, date: "2027-01-04", startSecs: clock("08:00"), endSecs, status,
   });
-  const list = [e("a", "Meliza", null, "Proses"), e("b", "Budi", null, "Proses"), e("c", "Meliza", clock("09:00"), "Selesai")];
-  assert.equal(findRunning(list, "Meliza")?.id, "a");
-  assert.equal(findRunning(list, "Meliza", "a"), undefined); // editing the running one itself
+  const list = [e("a", "Melisa", null, "Proses"), e("b", "Budi", null, "Proses"), e("c", "Melisa", clock("09:00"), "Selesai")];
+  assert.equal(findRunning(list, "Melisa")?.id, "a");
+  assert.equal(findRunning(list, "Melisa", "a"), undefined); // editing the running one itself
   assert.equal(findRunning(list, "Budi", "a")?.id, "b");
   assert.equal(findRunning(list, "Safitri"), undefined);
 });
 
-const booked = (id: string, date: string, start: string, end: string | null, name = "Meliza") => ({
+const booked = (id: string, date: string, start: string, end: string | null, name = "Melisa") => ({
   id, name, date, startSecs: clock(start), endSecs: end === null ? null : clock(end),
 });
 

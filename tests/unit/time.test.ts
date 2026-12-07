@@ -81,8 +81,8 @@ test("R25: short names are unique and as short as possible", () => {
 });
 
 test("R25: a unique first name stays a first name; extra spaces and case do not cause collisions", () => {
-  const labels = shortNames(["Agatha Tri Daryanti", "Meliza  Zahara", "Safitri Dewi"]);
-  assert.deepEqual([...labels.values()], ["Agatha", "Meliza", "Safitri"]);
+  const labels = shortNames(["Agatha Tri Daryanti", "Melisa  Zahara", "Safitri Dewi"]);
+  assert.deepEqual([...labels.values()], ["Agatha", "Melisa", "Safitri"]);
   const same = shortNames(["Budi Santoso", "budi Hartono"]);
   assert.deepEqual([...same.values()], ["Budi Santoso", "budi Hartono"]);
 });

@@ -7,7 +7,7 @@
  *   node node_modules/tsx/dist/cli.mjs scripts/simulasi-agenda.ts                      -> HANYA melihat rencananya
  *   node node_modules/tsx/dist/cli.mjs scripts/simulasi-agenda.ts --tulis              -> membuat tab "Rutin Selesai" bila belum ada, lalu menulis baris SIMULASI
  *   node node_modules/tsx/dist/cli.mjs scripts/simulasi-agenda.ts --hapus              -> menghapus SEMUA baris SIMULASI (tab "Rutin Selesai" tetap ada)
- *   ... --nama "Nama Lengkap"                                                          -> pemilik centang rutin (default Meliza Zahara)
+ *   ... --nama "Nama Lengkap"                                                          -> pemilik centang rutin (default Melisa Zahara)
  *
  * Aman diulang: ID yang sudah ada tidak ditulis ulang. Tidak menyentuh 60 baris DUMMY di Input Harian maupun agenda asli.
  * Memakai transport Google dari .env, jadi baris masuk ke Database asli yang sama dengan production
@@ -24,7 +24,7 @@ loadEnvConfig(process.cwd());
 
 const mode = process.argv.includes("--tulis") ? "tulis" : process.argv.includes("--hapus") ? "hapus" : "lihat";
 const nameArg = process.argv.indexOf("--nama");
-const NAMA = nameArg > 0 ? String(process.argv[nameArg + 1] ?? "").trim() : "Meliza Zahara";
+const NAMA = nameArg > 0 ? String(process.argv[nameArg + 1] ?? "").trim() : "Melisa Zahara";
 const TAG = "SIMULASI";
 
 const today = todayJakarta();
