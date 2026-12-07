@@ -2,6 +2,7 @@ import Link from "next/link";
 import { logoutAction } from "@/app/actions";
 import { isAdmin, isManager } from "@/domain/access";
 import { ROLE_LABEL, type SessionUser } from "@/domain/types";
+import { PresentToggle } from "./PresentToggle";
 
 type Tab = "today" | "history" | "report" | "settings";
 
@@ -38,6 +39,7 @@ export function AppShell({
           ))}
         </nav>
         <div className="who">
+          <PresentToggle />
           <span>
             {user.name}
             <small>{ROLE_LABEL[user.role]}</small>

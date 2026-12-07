@@ -20,5 +20,6 @@ export function toEntryRow(e: EntryView) {
     source: e.source,
     correctionReason: e.correctionReason,
     updatedAt: e.updatedAt,
+    progress: e.progress,
   };
 }

@@ -1,9 +1,12 @@
 import { AppShell } from "@/components/AppShell";
 import { TodayBoard } from "@/components/TodayBoard";
 import { readEntries, toViews } from "@/data/entries";
+import { readAgenda } from "@/data/jadwal";
 import { readMaster } from "@/data/master";
+import { readRutinDone } from "@/data/rutin";
 import { readTodos } from "@/data/todos";
-import { isAdmin, visiblePeople } from "@/domain/access";
+import { isAdmin, isManager, visiblePeople } from "@/domain/access";
+import { isOpen, monthlySeriesIds, ownedBy, routinePeriod, routinesFor } from "@/domain/jadwal";
 import { toEntryRow } from "@/domain/to-row";
 import { requireUser } from "@/lib/auth";
 import { formatDateLong, formatHours, jakartaNow } from "@/lib/time";
@@ -13,7 +16,13 @@ export const metadata = { title: "Hari ini" };
 
 export default async function TodayPage() {
   const user = await requireUser();
-  const [master, entries, todos] = await Promise.all([readMaster(), readEntries(), readTodos()]);
+  const [master, entries, todos, agendaAll, rutinDone] = await Promise.all([
+    readMaster(),
+    readEntries(),
+    readTodos(),
+    readAgenda(),
+    readRutinDone(),
+  ]);
   const now = jakartaNow();
   const today = now.date;
 
@@ -61,7 +70,61 @@ export default async function TodayPage() {
         t.status !== "Batal" &&
         (t.date === today || (t.date < today && (t.status === "Belum" || t.status === "Berjalan"))),
     )
-    .map((t) => ({ id: t.id, date: t.date, activity: t.activity, description: t.description, status: t.status }));
+    .map((t) => ({
+      id: t.id,
+      date: t.date,
+      activity: t.activity,
+      description: t.description,
+      status: t.status,
+      // Rencana yang pekerjaannya pernah diputuskan Tertunda ditandai menonjol sampai diselesaikan.
+      tertunda: views.some(
+        (e) => e.name === user.name && e.status === "Tertunda" && e.activity === t.activity && e.description === t.description,
+      ),
+    }));
+
+  // Agenda bertanggal yang masih terbuka sampai ujung jadwal (panel mengelompokkan per bulan). Analyst hanya melihat miliknya.
+  const meRef = { name: user.name, jabatan: me?.jabatan ?? user.jabatan };
+  // Yang Selesai ikut dikirim tanpa batas hari (menu Selesai): pengaman bila salah pencet; hanya Admin yang bisa mengembalikan.
+  // Rangkaian bulanan dikenali dari seluruh jadwal (bukan hanya milik saya) supaya hasilnya sama untuk semua orang.
+  const series = monthlySeriesIds(agendaAll);
+  const agenda = agendaAll
+    .filter((a) => isOpen(a) || a.status === "Selesai")
+    .map((a) => ({ a, mine: ownedBy(a, meRef) }))
+    .filter(({ mine }) => mine || isManager(user.role))
+    .map(({ a, mine }) => ({
+      id: a.id,
+      start: a.start,
+      due: a.due,
+      title: a.title,
+      bab: a.bab,
+      sub: a.sub,
+      output: a.output,
+      status: a.status,
+      doneDate: a.doneDate,
+      note: a.note,
+      series: series.has(a.id),
+      mine,
+      canAct: isAdmin(user.role) || mine,
+      canRestore: isAdmin(user.role),
+    }));
+  // Centang rutin milik sendiri: Harian per tanggal, Mingguan per pekan. Periode lain berarti belum dicentang lagi.
+  const myDone = new Set(rutinDone.filter((r) => r.name === user.name).map((r) => `${r.code}|${r.period}`));
+  const routines = routinesFor(meRef, master.activities).map((r) => ({
+    ...r,
+    done: myDone.has(`${r.code}|${routinePeriod(r.frequency, today)}`),
+  }));
+  // Riwayat centang untuk menu Selesai (terbaru dulu, dibatasi).
+  const routineHistory = rutinDone
+    .filter((r) => r.name === user.name)
+    .sort((a, b) => b.doneAt.localeCompare(a.doneAt))
+    .slice(0, 40)
+    .map((r) => ({
+      id: r.id,
+      title: master.activities.find((a) => a.code === r.code)?.name ?? r.code,
+      frequency: r.frequency,
+      period: r.period,
+      doneAt: r.doneAt,
+    }));
 
   const summary = (
     <section key="summary" className="panel" aria-label="Ringkasan hari ini">
@@ -112,11 +175,15 @@ export default async function TodayPage() {
                 date: running.date,
                 startSecs: running.startSecs,
                 startedAt: running.startedAt,
+                progress: running.progress,
               }
             : null
         }
         activities={master.activities.map((a) => ({ name: a.name, group: a.group, code: a.code }))}
         todos={myTodos}
+        agenda={agenda}
+        routines={routines}
+        routineHistory={routineHistory}
         lanes={lanes}
         entries={visibleToday.map(toEntryRow)}
         summary={summary}

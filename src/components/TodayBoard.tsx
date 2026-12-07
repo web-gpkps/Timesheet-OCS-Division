@@ -1,18 +1,23 @@
 "use client";
 
 import { useState } from "react";
+import type { Routine } from "@/domain/jadwal";
 import type { ActivityOption } from "./ActivitySelect";
+import { AgendaPanel, type AgendaItem, type RoutineHistoryItem } from "./AgendaPanel";
 import { EntriesTable } from "./EntriesTable";
 import type { EntryRow } from "./EntryDialogs";
 import { Ribbon, type RibbonLane } from "./Ribbon";
 import { TimerPanel, type RunningInfo } from "./TimerPanel";
-import { TodoPanel, type TodoItem } from "./TodoPanel";
+import type { TodoItem } from "./TodoPanel";
 
 /** The working surface of "Hari ini": clock, day ribbon, plan, and the day's entries. */
 export function TodayBoard({
   running,
   activities,
   todos,
+  agenda,
+  routines,
+  routineHistory,
   lanes,
   entries,
   summary,
@@ -26,6 +31,9 @@ export function TodayBoard({
   running: RunningInfo | null;
   activities: readonly ActivityOption[];
   todos: readonly TodoItem[];
+  agenda: readonly AgendaItem[];
+  routines: readonly Routine[];
+  routineHistory: readonly RoutineHistoryItem[];
   lanes: readonly RibbonLane[];
   entries: readonly EntryRow[];
   summary: React.ReactNode;
@@ -37,6 +45,7 @@ export function TodayBoard({
   showPerson: boolean;
 }) {
   const [requestEdit, setRequestEdit] = useState<{ id: string; nonce: number } | null>(null);
+  const [finishRequest, setFinishRequest] = useState<{ nonce: number } | null>(null);
 
   return (
     <div className="stack">
@@ -46,21 +55,23 @@ export function TodayBoard({
           activities={activities}
           serverEpoch={serverEpoch}
           today={today}
+          todos={todos}
           onCorrect={(id) => setRequestEdit({ id, nonce: Date.now() })}
+          finishRequest={finishRequest}
         />
-        <section className="panel" aria-label="Garis waktu">
-          <header>
-            <h2>Garis waktu hari ini</h2>
-            <span className="note">{showPerson ? "Seluruh tim yang bisa Anda lihat" : "Pekerjaan Anda"}</span>
-          </header>
-          <Ribbon lanes={lanes} serverEpoch={serverEpoch} isToday />
-        </section>
+        <div className="stack">
+          <section className="panel" aria-label="Garis waktu">
+            <header>
+              <h2>Garis waktu hari ini</h2>
+              <span className="note">{showPerson ? "Seluruh tim yang bisa Anda lihat" : "Pekerjaan Anda"}</span>
+            </header>
+            <Ribbon lanes={lanes} serverEpoch={serverEpoch} isToday />
+          </section>
+          {summary}
+        </div>
       </div>
 
-      <div className="cols">
-        <TodoPanel todos={todos} activities={activities} today={today} busy={running !== null} />
-        {summary}
-      </div>
+      <AgendaPanel agenda={agenda} routines={routines} routineHistory={routineHistory} today={today} busy={running !== null} />
 
       <section className="panel" aria-label="Pekerjaan hari ini">
         <header>
@@ -77,9 +88,11 @@ export function TodayBoard({
             editableNames={editableNames}
             showPerson={showPerson}
             showDate={false}
+            dimDone
             emptyTitle="Belum ada pekerjaan tercatat hari ini."
             emptyHint="Tekan Mulai pada panel jam, atau mulai dari rencana kerja."
             requestEdit={requestEdit}
+            onFinish={() => setFinishRequest({ nonce: Date.now() })}
           />
         </div>
       </section>

@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { loadEnvConfig } from "@next/env";
 import { hashPin, generatePin } from "../src/lib/pin";
 import { GoogleSheetsTransport } from "../src/sheets/google-transport";
-import { googleCredentials, TAB } from "../src/sheets/config";
+import { googleCredentials, RUTIN_HEADER, TAB } from "../src/sheets/config";
 import { jakartaNow } from "../src/lib/time";
 
 loadEnvConfig(process.cwd());
@@ -23,6 +23,7 @@ loadEnvConfig(process.cwd());
 const INPUT_EXTRA_HEADER = [
   "ID Entri", "Mulai tercatat (server)", "Selesai tercatat (server)",
   "Terakhir diubah", "Alasan koreksi", "Sumber",
+  "Detail Progress",
 ];
 const TODO_HEADER = ["ID", "Tanggal", "Nama", "Kegiatan", "Uraian", "Status", "ID Entri", "Dibuat"];
 const AKUN_HEADER = [
@@ -81,6 +82,7 @@ async function main() {
   // ── New tabs ──────────────────────────────────────────────────────────────
   const newTabs: [string, string[], boolean][] = [
     [TAB.todo, TODO_HEADER, false],
+    [TAB.rutinSelesai, [...RUTIN_HEADER], false],
     [TAB.akun, AKUN_HEADER, true],
     [TAB.log, LOG_HEADER, false],
   ];
@@ -113,8 +115,8 @@ async function main() {
   const current = await api.spreadsheets.get({ spreadsheetId, fields: "sheets.properties" });
   const inputProps = (current.data.sheets ?? []).find((s) => s.properties?.title === TAB.input)?.properties;
   const inputId = inputProps?.sheetId ?? 0;
-  // The manager's grid stops at column O; append empty columns on the right so P:U fit.
-  const columnsNeeded = 21;
+  // The manager's grid stops at column O; append empty columns on the right so P:V fit.
+  const columnsNeeded = 22;
   const columnsNow = inputProps?.gridProperties?.columnCount ?? 15;
   if (columnsNow < columnsNeeded) {
     await api.spreadsheets.batchUpdate({
@@ -122,7 +124,7 @@ async function main() {
       requestBody: { requests: [{ appendDimension: { sheetId: inputId, dimension: "COLUMNS", length: columnsNeeded - columnsNow } }] },
     });
   }
-  await transport.writeRanges([{ range: `'${TAB.input}'!P4:U4`, values: [INPUT_EXTRA_HEADER] }]);
+  await transport.writeRanges([{ range: `'${TAB.input}'!P4:V4`, values: [INPUT_EXTRA_HEADER] }]);
   await api.spreadsheets.batchUpdate({
     spreadsheetId,
     requestBody: {

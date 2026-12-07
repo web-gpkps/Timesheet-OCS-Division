@@ -1,12 +1,11 @@
 import { AppShell } from "@/components/AppShell";
 import { HistoryBoard } from "@/components/HistoryBoard";
-import { readEntries, toViews } from "@/data/entries";
-import { readMaster } from "@/data/master";
-import { isAdmin, isManager, visiblePeople } from "@/domain/access";
+import { isAdmin, isManager } from "@/domain/access";
 import { ENTRY_STATUSES } from "@/domain/types";
 import { toEntryRow } from "@/domain/to-row";
 import { requireUser } from "@/lib/auth";
-import { formatHours, jakartaNow, monthOf } from "@/lib/time";
+import { formatHours } from "@/lib/time";
+import { loadHistory } from "./data";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Riwayat" };
@@ -16,20 +15,7 @@ type Search = Promise<{ bulan?: string; nama?: string; status?: string }>;
 export default async function HistoryPage({ searchParams }: { searchParams: Search }) {
   const user = await requireUser();
   const query = await searchParams;
-  const now = jakartaNow();
-  const month = /^\d{4}-\d{2}$/.test(query.bulan ?? "") ? query.bulan! : monthOf(now.date);
-
-  const [master, entries] = await Promise.all([readMaster(), readEntries()]);
-  const people = visiblePeople(user, master.people);
-  const names = new Set(people.map((p) => p.name));
-  const person = query.nama && names.has(query.nama) ? query.nama : "";
-  const status = (ENTRY_STATUSES as readonly string[]).includes(query.status ?? "") ? query.status! : "";
-
-  const rows = toViews(entries, master.people, master.activities)
-    .filter((e) => names.has(e.name) && monthOf(e.date) === month)
-    .filter((e) => !person || e.name === person)
-    .filter((e) => !status || e.status === status)
-    .sort((a, b) => b.date.localeCompare(a.date) || (b.startSecs ?? 0) - (a.startSecs ?? 0));
+  const { month, person, status, master, people, rows, today } = await loadHistory(user, query);
 
   const hours = rows
     .filter((e) => e.hours !== null && e.kind !== "Tidak bekerja")
@@ -91,11 +77,11 @@ export default async function HistoryPage({ searchParams }: { searchParams: Sear
       <HistoryBoard
         entries={rows.map(toEntryRow)}
         activities={master.activities.map((a) => ({ name: a.name, group: a.group, code: a.code }))}
-        today={now.date}
+        today={today}
         viewerName={user.name}
         canEditAll={isAdmin(user.role)}
         editableNames={master.people.filter((p) => p.active && p.role).map((p) => p.name)}
-        filename={`timesheet-ocs-${month}${person ? `-${person.split(" ")[0]}` : ""}.csv`}
+        excelHref={`/riwayat/excel?${new URLSearchParams({ bulan: month, ...(person && { nama: person }), ...(status && { status }) })}`}
       />
     </AppShell>
   );

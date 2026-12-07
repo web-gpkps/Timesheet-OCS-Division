@@ -16,6 +16,14 @@ import type {
 } from "@/domain/types";
 import { ENTRY_STATUSES } from "@/domain/types";
 import {
+  MAX_PROGRESS_UPDATES,
+  parseProgress,
+  serializeProgress,
+  uniqueStamp,
+  type ProgressInput,
+  type ProgressUpdate,
+} from "@/domain/progress";
+import {
   intervalsOverlap,
   type EntryInput,
   type FinishInput,
@@ -46,7 +54,7 @@ const fail = (message: string, field = "form"): { ok: false; errors: Record<stri
   errors: { [field]: message },
 });
 
-const DATA_RANGE = `'${TAB.input}'!A${INPUT_FIRST_ROW}:U${INPUT_LAST_ROW}`;
+const DATA_RANGE = `'${TAB.input}'!A${INPUT_FIRST_ROW}:V${INPUT_LAST_ROW}`;
 
 const text = (v: CellValue | undefined): string => (v === undefined ? "" : String(v).trim());
 
@@ -117,6 +125,7 @@ function toEntry(cells: CellValue[], row: number): Entry | null {
     updatedAt: text(cells[18]),
     correctionReason: text(cells[19]),
     source: (["timer", "manual", "koreksi"].includes(source) ? source : "sheet") as EntrySource,
+    progress: parseProgress(text(cells[21])),
   };
 }
 
@@ -265,7 +274,7 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
       );
     }
     const row = firstFreeRow(rows);
-    if (row === null) return fail("Lembar Input Harian penuh (3.000 baris). Hubungi admin.");
+    if (row === null) return fail("Input Harian di Database penuh (3.000 baris). Hubungi admin.");
 
     const now = jakartaNow();
     const clash = overlapping(entries, {
@@ -295,6 +304,7 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
       updatedAt: stamp(now.epoch),
       correctionReason: "",
       source: "timer",
+      progress: [],
     };
     await getTransport().writeRanges(entryUpdates(entry, row));
     if (input.todoId) await markTodoRunning(input.todoId, user.name, entry.id);
@@ -304,7 +314,8 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
 }
 
 /** Klik Selesai: end time and duration come from the server clock. */
-export function finishEntry(user: SessionUser, id: string, input: FinishInput): Promise<Result> {
+/** Nilai hasil: true bila pekerjaan Tertunda dan belum punya rencana (To Do) yang menaunginya, jadi perlu dilanjutkan besok. */
+export function finishEntry(user: SessionUser, id: string, input: FinishInput): Promise<Result<boolean>> {
   return serialized(async () => {
     const { entries } = await loadRows();
     const entry = findById(entries, id);
@@ -331,10 +342,11 @@ export function finishEntry(user: SessionUser, id: string, input: FinishInput): 
       updatedAt: stamp(now.epoch),
     };
     await getTransport().writeRanges(entryUpdates({ ...updated, id: entry.id }, entry.row));
+    let carry = false;
     if (input.status === "Selesai") await markTodoDone(entry.id);
-    else await markTodoOpen(entry.id);
+    else carry = !(await markTodoOpen(entry.id));
     await logAction(user.name, "Selesai", entry.id, `${updated.hours} jam, ${input.status}`);
-    return { ok: true, value: undefined };
+    return { ok: true, value: carry };
   });
 }
 
@@ -369,7 +381,7 @@ export function createManualEntry(user: SessionUser, input: EntryInput): Promise
       if (stillRunning) return fail("Sudah ada pekerjaan berjalan.", "status");
     }
     const row = firstFreeRow(rows);
-    if (row === null) return fail("Lembar Input Harian penuh (3.000 baris). Hubungi admin.");
+    if (row === null) return fail("Input Harian di Database penuh (3.000 baris). Hubungi admin.");
 
     const entry: Entry = {
       id: newId(),
@@ -389,6 +401,7 @@ export function createManualEntry(user: SessionUser, input: EntryInput): Promise
       updatedAt: stamp(),
       correctionReason: input.reason,
       source: "manual",
+      progress: [],
     };
     await getTransport().writeRanges(entryUpdates(entry, row));
     await logAction(user.name, "Isi manual", entry.id, `${owner} ${input.date} ${input.activity}: ${input.reason}`);
@@ -396,7 +409,8 @@ export function createManualEntry(user: SessionUser, input: EntryInput): Promise
   });
 }
 
-export function updateEntry(user: SessionUser, id: string, input: EntryInput): Promise<Result> {
+/** Nilai hasil seperti `finishEntry`: true bila Tertunda dan perlu dibuatkan rencana lanjutan. */
+export function updateEntry(user: SessionUser, id: string, input: EntryInput): Promise<Result<boolean>> {
   return serialized(async () => {
     const { entries } = await loadRows();
     const entry = findById(entries, id);
@@ -434,13 +448,14 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
       endedAt: input.end === null ? null : entry.endedAt,
     };
     await getTransport().writeRanges(entryUpdates(updated, entry.row));
+    let carry = false;
     if (updated.status === "Selesai") await markTodoDone(entry.id);
-    else if (updated.status === "Tertunda") await markTodoOpen(entry.id);
+    else if (updated.status === "Tertunda") carry = !(await markTodoOpen(entry.id));
     await logAction(
       user.name, "Koreksi", entry.id,
       `${input.reason} | sebelum: ${before} | sesudah: ${input.date} ${clockLabel(input.start)}–${input.end === null ? "…" : clockLabel(input.end)} ${input.status}`,
     );
-    return { ok: true, value: undefined };
+    return { ok: true, value: carry };
   });
 }
 
@@ -454,7 +469,7 @@ export function deleteEntry(user: SessionUser, id: string, reason: string): Prom
     if (!reason.trim()) return fail("Alasan penghapusan wajib diisi.", "reason");
 
     const range = (a: string, b: string) => `'${TAB.input}'!${a}${entry.row}:${b}${entry.row}`;
-    await getTransport().clearRanges([range("A", "F"), range("H", "J"), range("P", "U")]);
+    await getTransport().clearRanges([range("A", "F"), range("H", "J"), range("P", "V")]);
     await markTodoOpen(entry.id);
     await logAction(
       user.name, "Hapus", entry.id,
@@ -487,6 +502,102 @@ export function appendEvidenceLink(
     await logAction(user.name, "Bukti", entry.id, clean);
     return { ok: true, value: clean };
   });
+}
+
+// ── Detail Progress (kolom V) ────────────────────────────────────────────────
+
+const progressDetail = (u: ProgressUpdate): string => `${u.at} ${u.pct}% ${u.text}`;
+
+/** Menulis kolom V (dan penanda "terakhir diubah") untuk satu baris; kolom lain tidak disentuh. */
+async function writeProgress(row: number, list: readonly ProgressUpdate[]): Promise<void> {
+  await getTransport().writeRanges([
+    { range: `'${TAB.input}'!V${row}:V${row}`, values: [[serializeProgress(list)]] },
+    { range: `'${TAB.input}'!S${row}:S${row}`, values: [[stamp()]] },
+  ]);
+}
+
+/** Update progress baru. Waktunya dicatat server; hanya untuk pekerjaan yang masih berjalan. */
+export function addProgress(user: SessionUser, id: string, input: ProgressInput): Promise<Result> {
+  return serialized(async () => {
+    const { entries } = await loadRows();
+    const entry = findById(entries, id);
+    if (!entry) return fail("Pekerjaan tidak ditemukan.");
+    if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh menambah progress pada pekerjaan orang lain.");
+    if (entry.startSecs === null || entry.endSecs !== null) {
+      return fail("Progress hanya bisa ditambah selama pekerjaan masih berjalan.");
+    }
+    if (entry.progress.length >= MAX_PROGRESS_UPDATES) {
+      return fail(`Sudah ada ${MAX_PROGRESS_UPDATES} update. Ubah atau hapus yang lama dulu.`, "text");
+    }
+    const now = jakartaNow();
+    const update: ProgressUpdate = { at: uniqueStamp(now.epoch, entry.progress), pct: input.pct, text: input.text, links: [] };
+    await writeProgress(entry.row, [...entry.progress, update]);
+    await logAction(user.name, "Progress", entry.id, progressDetail(update));
+    return { ok: true, value: undefined };
+  });
+}
+
+/** Mengubah teks dan persen sebuah update. Waktu aslinya tetap, supaya urutan kerja tidak bergeser. */
+export function editProgress(user: SessionUser, id: string, at: string, input: ProgressInput): Promise<Result> {
+  return serialized(async () => {
+    const { entries } = await loadRows();
+    const entry = findById(entries, id);
+    if (!entry) return fail("Pekerjaan tidak ditemukan.");
+    if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh mengubah progress pekerjaan orang lain.");
+    const before = entry.progress.find((u) => u.at === at);
+    if (!before) return fail("Update progress tidak ditemukan. Mungkin sudah dihapus.");
+    const after: ProgressUpdate = { at, pct: input.pct, text: input.text, links: before.links };
+    await writeProgress(entry.row, entry.progress.map((u) => (u.at === at ? after : u)));
+    await logAction(user.name, "Ubah progress", entry.id, `sebelum: ${progressDetail(before)} | sesudah: ${progressDetail(after)}`);
+    return { ok: true, value: undefined };
+  });
+}
+
+/**
+ * Menautkan link evidence ke satu update progress. Link itu harus sudah ada di Bukti pekerjaan
+ * (kolom I), yang terisi lewat upload Drive atau tambah link, jadi tidak ada link sembarang yang masuk.
+ */
+export function attachProgressEvidence(user: SessionUser, id: string, at: string, url: string): Promise<Result<string>> {
+  return serialized(async () => {
+    const { entries } = await loadRows();
+    const entry = findById(entries, id);
+    if (!entry) return fail("Pekerjaan tidak ditemukan.");
+    if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh menambah evidence pada pekerjaan orang lain.");
+    const target = entry.progress.find((u) => u.at === at);
+    if (!target) return fail("Update progress tidak ditemukan. Mungkin sudah dihapus.");
+    if (!entry.links.includes(url)) return fail("Link evidence belum tersimpan di Bukti pekerjaan.", "link");
+    if (target.links.length === 1 && target.links[0] === url) return { ok: true, value: url };
+    // Satu update hanya punya satu evidence: yang baru menggantikan yang lama. File lamanya tetap
+    // ada di Bukti pekerjaan dan di Drive, hanya tidak lagi tertaut ke update ini.
+    const after: ProgressUpdate = { ...target, links: [url] };
+    await writeProgress(entry.row, entry.progress.map((u) => (u.at === at ? after : u)));
+    await logAction(
+      user.name, "Evidence progress", entry.id,
+      `${at}: ${url}${target.links.length ? ` | menggantikan: ${target.links.join(" ")}` : ""}`,
+    );
+    return { ok: true, value: url };
+  });
+}
+
+export function deleteProgress(user: SessionUser, id: string, at: string): Promise<Result> {
+  return serialized(async () => {
+    const { entries } = await loadRows();
+    const entry = findById(entries, id);
+    if (!entry) return fail("Pekerjaan tidak ditemukan.");
+    if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh menghapus progress pekerjaan orang lain.");
+    const before = entry.progress.find((u) => u.at === at);
+    if (!before) return fail("Update progress tidak ditemukan. Mungkin sudah dihapus.");
+    await writeProgress(entry.row, entry.progress.filter((u) => u.at !== at));
+    await logAction(user.name, "Hapus progress", entry.id, progressDetail(before));
+    return { ok: true, value: undefined };
+  });
+}
+
+/** Pekerjaan berjalan milik `name` dengan uraian persis `description` (dipakai saat agenda dikembalikan). Baca segar. */
+export async function findRunningEntry(name: string, description: string): Promise<Entry | undefined> {
+  return (await loadRows()).entries.find(
+    (e) => e.name === name && e.startSecs !== null && e.endSecs === null && e.status === "Proses" && e.description === description,
+  );
 }
 
 /** Lookup for the upload route; permission is checked by the caller. */

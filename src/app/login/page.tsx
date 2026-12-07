@@ -36,7 +36,7 @@ export default async function LoginPage() {
       <section className="gate-form">
         {unavailable ? (
           <div className="banner bad" role="alert">
-            Data belum bisa dimuat dari Google Sheets. Muat ulang halaman sebentar lagi; jika tetap gagal,
+            Data belum bisa dimuat dari Database. Muat ulang halaman sebentar lagi; jika tetap gagal,
             hubungi admin.
           </div>
         ) : names.length === 0 ? (

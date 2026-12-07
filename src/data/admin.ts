@@ -73,7 +73,7 @@ export async function savePerson(actor: string, input: PersonInput): Promise<Adm
       if (!taken.has(r)) { row = r; break; }
     }
     if (row === null) {
-      return bad("Daftar pegawai penuh (8 orang, sesuai rumus di sheet). Nonaktifkan pegawai lama atau perluas rumus di sheet.");
+      return bad("Daftar pegawai penuh (8 orang, sesuai rumus di Database). Nonaktifkan pegawai lama atau perluas rumus di Database.");
     }
     await getTransport().writeRanges([
       { range: `'${TAB.pegawai}'!A${row}:D${row}`, values: [[row - PEGAWAI_FIRST_ROW + 1, name, jabatan, input.hoursPerDay]] },
@@ -116,7 +116,7 @@ export async function saveActivity(actor: string, input: ActivityInput): Promise
       if (!taken.has(r)) { row = r; break; }
     }
   }
-  if (row === null) return bad("Daftar kegiatan penuh (69 baris, sesuai rumus di sheet).");
+  if (row === null) return bad("Daftar kegiatan penuh (69 baris, sesuai rumus di Database).");
 
   await getTransport().writeRanges([
     {

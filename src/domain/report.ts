@@ -7,7 +7,13 @@ import { addDays, daysInMonth, monthOf, weekdayOf } from "@/lib/time";
  * pages and the sheet's own report tabs agree to the decimal.
  */
 
-const round2 = (n: number): number => Math.round(n * 100) / 100;
+const roundCent = (n: number): number => Math.round(n * 100) / 100;
+const roundSec = (n: number): number => Math.round(n * 3600) / 3600;
+
+/** `exact`: pembulatan ke detik (untuk berkas unduhan), bukan ke 2 desimal jam seperti rumus di Sheet. */
+export interface ReportOptions {
+  exact?: boolean;
+}
 
 /** Mon–Fri days in `[from, to]` that are not holidays — Excel's NETWORKDAYS. */
 export function networkDays(from: string, to: string, holidays: ReadonlySet<string>): number {
@@ -52,8 +58,7 @@ export interface GroupRow {
   gap: number | null;
 }
 
-export interface MonthReport {
-  month: string;
+export interface RangeReport {
   workdays: number;
   people: PersonMonth[];
   total: PersonMonth;
@@ -66,16 +71,24 @@ export interface MonthReport {
   groups: GroupRow[];
 }
 
-export function monthReport(
+export interface MonthReport extends RangeReport {
+  month: string;
+}
+
+/** Laporan untuk rentang tanggal bebas (harian, mingguan, bulanan) dengan aturan hitung yang sama. */
+export function rangeReport(
   entries: readonly EntryView[],
   people: readonly Person[],
   holidays: ReadonlySet<string>,
   abk: Readonly<Record<string, number>>,
   groups: readonly string[],
-  month: string,
-): MonthReport {
-  const inMonth = entries.filter((e) => monthOf(e.date) === month);
-  const workdays = workdaysIn(month, holidays);
+  from: string,
+  to: string,
+  options: ReportOptions = {},
+): RangeReport {
+  const round2 = options.exact ? roundSec : roundCent;
+  const inMonth = entries.filter((e) => e.date >= from && e.date <= to);
+  const workdays = networkDays(from, to, holidays);
 
   const rows: PersonMonth[] = people
     .filter((p) => p.name)
@@ -137,7 +150,6 @@ export function monthReport(
   );
 
   return {
-    month,
     workdays,
     people: rows,
     total,
@@ -149,6 +161,75 @@ export function monthReport(
     analystFte: workdays === 0 ? null : analystHours / (workdays * 6),
     groups: groupRows,
   };
+}
+
+export interface GroupEntryDetail {
+  id: string;
+  date: string;
+  name: string;
+  description: string;
+  hours: number;
+  status: string;
+  /** Jam masuk kolom Div. Head (true) atau Analyst (false). */
+  head: boolean;
+}
+
+export interface GroupActivityDetail {
+  activity: string;
+  head: number;
+  analyst: number;
+  total: number;
+  entries: GroupEntryDetail[];
+}
+
+/**
+ * Rincian di balik tabel "Jam per kelompok kegiatan": per kelompok, kegiatan-kegiatannya, dan di bawahnya
+ * pekerjaan satu per satu. Memakai aturan yang sama dengan `rangeReport` (selesai dihitung, bukan cuti/izin,
+ * jabatan Head atau Analyst), jadi jumlahnya sama dengan angka di tabel.
+ */
+export function groupDetails(
+  entries: readonly EntryView[],
+  from: string,
+  to: string,
+  options: ReportOptions = {},
+): Record<string, GroupActivityDetail[]> {
+  const round2 = options.exact ? roundSec : roundCent;
+  const byGroup = new Map<string, Map<string, GroupEntryDetail[]>>();
+  const counted = entries
+    .filter((e) => e.date >= from && e.date <= to && worked(e) && (e.jabatan.includes("Head") || e.jabatan.includes("Analyst")))
+    .sort((a, b) => (a.date === b.date ? (a.startSecs ?? 0) - (b.startSecs ?? 0) : a.date < b.date ? -1 : 1));
+  for (const e of counted) {
+    const acts = byGroup.get(e.group) ?? new Map<string, GroupEntryDetail[]>();
+    const list = acts.get(e.activity) ?? [];
+    list.push({
+      id: e.id, date: e.date, name: e.name, description: e.description, hours: e.hours!, status: e.status,
+      head: e.jabatan.includes("Head"),
+    });
+    acts.set(e.activity, list);
+    byGroup.set(e.group, acts);
+  }
+  const out: Record<string, GroupActivityDetail[]> = {};
+  for (const [group, acts] of byGroup) {
+    out[group] = [...acts]
+      .map(([activity, list]) => {
+        const head = round2(list.filter((x) => x.head).reduce((s, x) => s + x.hours, 0));
+        const analyst = round2(list.filter((x) => !x.head).reduce((s, x) => s + x.hours, 0));
+        return { activity, head, analyst, total: round2(head + analyst), entries: list };
+      })
+      .sort((a, b) => b.total - a.total || a.activity.localeCompare(b.activity, "id"));
+  }
+  return out;
+}
+
+export function monthReport(
+  entries: readonly EntryView[],
+  people: readonly Person[],
+  holidays: ReadonlySet<string>,
+  abk: Readonly<Record<string, number>>,
+  groups: readonly string[],
+  month: string,
+): MonthReport {
+  return { month, ...rangeReport(entries, people, holidays, abk, groups, monthStart(month), monthEnd(month)) };
 }
 
 export interface DayRow {
@@ -171,13 +252,26 @@ export function dailyGrid(
   month: string,
   today: string,
 ): { days: DayRow[]; totals: Record<string, number> } {
+  return dailyRange(entries, people, holidays, monthStart(month), monthEnd(month), today);
+}
+
+/** Jam per hari per orang untuk rentang tanggal; hari kerja yang kosong ditandai bila sudah lewat. */
+export function dailyRange(
+  entries: readonly EntryView[],
+  people: readonly Person[],
+  holidays: readonly Holiday[],
+  from: string,
+  to: string,
+  today: string,
+  options: ReportOptions = {},
+): { days: DayRow[]; totals: Record<string, number> } {
+  const round2 = options.exact ? roundSec : roundCent;
   const holidayName = new Map(holidays.map((h) => [h.date, h.name]));
   const named = people.filter((p) => p.name);
   const days: DayRow[] = [];
   const totals: Record<string, number> = Object.fromEntries(named.map((p) => [p.name, 0]));
 
-  for (let n = 1; n <= daysInMonth(month); n++) {
-    const date = `${month}-${String(n).padStart(2, "0")}`;
+  for (let date = from; date <= to; date = addDays(date, 1)) {
     const weekday = weekdayOf(date);
     const holiday = holidayName.get(date) ?? null;
     const isWorkday = weekday !== 0 && weekday !== 6 && !holiday;
@@ -211,7 +305,9 @@ export function yearGrid(
   entries: readonly EntryView[],
   people: readonly Person[],
   year: number,
+  options: ReportOptions = {},
 ): YearRow[] {
+  const round2 = options.exact ? roundSec : roundCent;
   return people
     .filter((p) => p.name)
     .map((p) => {

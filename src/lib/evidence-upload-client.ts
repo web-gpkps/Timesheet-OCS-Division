@@ -71,7 +71,7 @@ export async function uploadEvidence(options: {
     });
   } catch {
     throw new Error(
-      "File sudah terkirim ke Google Drive, tetapi server belum bisa menyimpan link-nya. Coba lagi setelah koneksi stabil.",
+      "File sudah terkirim ke Database, tetapi server belum bisa menyimpan link-nya. Coba lagi setelah koneksi stabil.",
     );
   }
   const completed = await readJson<CompletedResponse>(done);
@@ -91,7 +91,7 @@ async function putToDrive(
     const response = await putChunk(sessionUrl, file.slice(offset, endExclusive), offset, endExclusive - 1, file.size);
     if (response.status === 200 || response.status === 201) {
       const body = (await response.json().catch(() => ({}))) as { id?: string };
-      if (!body.id) throw new Error("Google Drive tidak mengembalikan ID file.");
+      if (!body.id) throw new Error("Database tidak mengembalikan ID file.");
       onProgress?.(99);
       return body.id;
     }
@@ -100,7 +100,7 @@ async function putToDrive(
     offset = accepted ? Math.max(endExclusive, Number(accepted[1]) + 1) : endExclusive;
     onProgress?.(Math.min(98, Math.round((offset / file.size) * 100)));
   }
-  throw new Error("Google Drive belum menyelesaikan upload.");
+  throw new Error("Database belum menyelesaikan upload.");
 }
 
 async function putChunk(
@@ -119,13 +119,13 @@ async function putChunk(
         body: chunk,
       });
       if (response.status < 500 || attempt === MAX_ATTEMPTS) return response;
-      last = new Error(`Google Drive sementara bermasalah (${response.status}).`);
+      last = new Error(`Database sementara bermasalah (${response.status}).`);
     } catch (error) {
       last = error;
     }
     await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
   }
-  throw new Error("Browser tidak dapat mengirim file ke Google Drive. Muat ulang halaman lalu coba lagi.", {
+  throw new Error("Browser tidak dapat mengirim file ke Database. Muat ulang halaman lalu coba lagi.", {
     cause: last,
   });
 }
@@ -137,7 +137,7 @@ async function driveError(response: Response): Promise<Error> {
   const body = await response.text().catch(() => "");
   return new Error(
     body && body.length < 300
-      ? `Google Drive menolak upload (${response.status}): ${body}`
-      : `Google Drive menolak upload (${response.status}).`,
+      ? `Database menolak upload (${response.status}): ${body}`
+      : `Database menolak upload (${response.status}).`,
   );
 }

@@ -97,7 +97,7 @@ export function PeoplePanel({ people, viewerName }: { people: readonly PersonRow
         </table>
       </div>
       <p className="note" style={{ padding: "4px 18px 14px" }}>
-        Maksimal 8 pegawai, sesuai rumus di sheet. Pegawai yang keluar dinonaktifkan, bukan dihapus,
+        Maksimal 8 pegawai, sesuai rumus di Database. Pegawai yang keluar dinonaktifkan, bukan dihapus,
         agar pekerjaan lamanya tetap tercatat atas namanya.
       </p>
       <PersonDialog target={editing} onClose={() => setEditing(null)} />
@@ -133,7 +133,7 @@ function PersonDialog({ target, onClose }: { target: PersonRow | "new" | null; o
       open={target !== null}
       onClose={onClose}
       title={existing ? `Ubah ${existing.name}` : "Tambah pegawai"}
-      description={existing ? "Nama tidak bisa diubah karena menjadi penghubung ke pekerjaan dan rumus di sheet." : "PIN diatur setelah pegawai disimpan."}
+      description={existing ? "Nama tidak bisa diubah karena menjadi penghubung ke pekerjaan dan rumus di Database." : "PIN diatur setelah pegawai disimpan."}
       footer={
         <>
           <button className="btn" onClick={onClose} disabled={pending}>Batal</button>

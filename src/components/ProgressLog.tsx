@@ -1,0 +1,335 @@
+"use client";
+
+import { useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+import { addProgressAction, deleteProgressAction, editProgressAction } from "@/app/actions";
+import {
+  clockOf,
+  dateOf,
+  latestProgress,
+  MAX_PROGRESS_TEXT,
+  PROGRESS_STEP,
+  type ProgressUpdate,
+} from "@/domain/progress";
+import { formatDateShort } from "@/lib/time";
+import { Dialog } from "./Dialog";
+import { EvidenceDialog } from "./EntryDialogs";
+import { useRunner } from "./use-runner";
+
+/** Garis skala 0–100%: geser kanan-kiri. Warna isi mengikuti posisi geser. */
+function PctSlider({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+  return (
+    <div className="pslider">
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={PROGRESS_STEP}
+        value={value}
+        aria-label={label}
+        style={{ "--p": `${value}%` } as CSSProperties}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <output aria-live="off">{value}%</output>
+    </div>
+  );
+}
+
+function ProgressForm({
+  initialText,
+  initialPct,
+  submitLabel,
+  placeholder,
+  run,
+  pending,
+  errors,
+  onCancel,
+  resetOnOk,
+}: {
+  initialText: string;
+  initialPct: number;
+  submitLabel: string;
+  placeholder: string;
+  run: (text: string, pct: number, reset: () => void) => void;
+  pending: boolean;
+  errors: Record<string, string>;
+  onCancel?: () => void;
+  resetOnOk?: boolean;
+}) {
+  const [text, setText] = useState(initialText);
+  const [pct, setPct] = useState(initialPct);
+  const submit = () => run(text, pct, () => { if (resetOnOk) setText(""); });
+  return (
+    <div className="pform">
+      <input
+        type="text"
+        value={text}
+        maxLength={MAX_PROGRESS_TEXT}
+        placeholder={placeholder}
+        aria-label="Isi update progress"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && !pending) submit(); }}
+      />
+      <PctSlider value={pct} onChange={setPct} label="Persen progress" />
+      {(errors.text || errors.pct || errors.form) && (
+        <p className="perr" role="alert">{errors.text ?? errors.pct ?? errors.form}</p>
+      )}
+      <div className="prow">
+        <button className="btn small go" disabled={pending} onClick={submit}>
+          {pending ? "Menyimpan…" : submitLabel}
+        </button>
+        {onCancel && <button className="btn small" disabled={pending} onClick={onCancel}>Batal</button>}
+      </div>
+    </div>
+  );
+}
+
+function Item({
+  entryId,
+  entryDate,
+  item,
+  canChange,
+  onEvidence,
+  onView,
+}: {
+  entryId: string;
+  entryDate: string;
+  item: ProgressUpdate;
+  canChange: boolean;
+  onEvidence: () => void;
+  /** Membuka keterangan lengkap satu update; kosong bila teksnya sudah tampil utuh. */
+  onView?: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const edit = useRunner();
+  const del = useRunner();
+
+  if (editing) {
+    return (
+      <li className="editing">
+        <ProgressForm
+          initialText={item.text}
+          initialPct={item.pct}
+          submitLabel="Simpan perubahan"
+          placeholder="Isi update progress"
+          pending={edit.pending}
+          errors={edit.errors}
+          onCancel={() => { edit.clear(); setEditing(false); }}
+          run={(text, pct) => edit.run(() => editProgressAction(entryId, item.at, { text, pct }), () => setEditing(false))}
+        />
+      </li>
+    );
+  }
+  return (
+    <li>
+      {/* Baris 1: waktu | batang pendek + persen | keterangan */}
+      <div className="pline">
+        <span className="when" title={item.at}>
+          <b>{clockOf(item.at)}</b>
+          {dateOf(item.at) !== entryDate && <small>{formatDateShort(dateOf(item.at))}</small>}
+        </span>
+        <span className="pbar" aria-hidden><i style={{ width: `${item.pct}%` }} /></span>
+        <b className="ppct">{item.pct}%</b>
+        <span className="ptext" title={item.text}>{item.text}</span>
+      </div>
+      {/* Baris 2: link evidence (satu per update) */}
+      {item.links.length > 0 && (
+        <div className="pev">
+          {item.links.map((l, i) => (
+            <a key={l} href={l} target="_blank" rel="noopener noreferrer">Evidence {i + 1}</a>
+          ))}
+        </div>
+      )}
+      {del.errors.form && <p className="perr" role="alert">{del.errors.form}</p>}
+      {/* Baris 3: Upload Evidence | Ubah | Hapus | View All (tetap satu baris) */}
+      {(canChange || onView) && (
+        <div className="acts">
+          {!canChange ? null : confirming ? (
+            <>
+              <button
+                className="btn small danger"
+                disabled={del.pending}
+                onClick={() => del.run(() => deleteProgressAction(entryId, item.at), () => setConfirming(false))}
+              >
+                {del.pending ? "Menghapus…" : "Ya, hapus"}
+              </button>
+              <button className="btn small" disabled={del.pending} onClick={() => setConfirming(false)}>Batal</button>
+            </>
+          ) : (
+            <>
+              <button className="btn small" onClick={onEvidence}>
+                {item.links.length > 0 ? (
+                  "Ganti Evidence"
+                ) : (
+                  <>Upload Evidence <span className="opt">(Optional)</span></>
+                )}
+              </button>
+              <button className="btn small" onClick={() => { edit.clear(); setEditing(true); }}>Ubah</button>
+              <button className="btn small danger" onClick={() => setConfirming(true)}>Hapus</button>
+            </>
+          )}
+          {onView && !confirming && (
+            <button className="btn small view" onClick={onView} title="Lihat keterangan lengkap">View All</button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Catatan perkembangan sebuah pekerjaan. Pegawai cukup menulis dan menyimpan; jam dan menitnya
+ * dicatat server. Bisa diubah dan dihapus; setiap perubahan tercatat di Log Aktivitas.
+ */
+export function ProgressLog({
+  entryId,
+  entryDate,
+  items,
+  canAdd,
+  canChange,
+  full = false,
+  title,
+}: {
+  entryId: string;
+  entryDate: string;
+  items: readonly ProgressUpdate[];
+  /** Hanya selama pekerjaan masih berjalan. */
+  canAdd: boolean;
+  canChange: boolean;
+  /** Tampilan lengkap: keterangan tidak dipotong dan tidak ada tombol View All. Dipakai di jendela dari tabel. */
+  full?: boolean;
+  /** Judul pekerjaan untuk jendela View All. */
+  title?: string;
+}) {
+  const add = useRunner();
+  const [evidenceAt, setEvidenceAt] = useState<string | null>(null);
+  const [viewAt, setViewAt] = useState<string | null>(null);
+  const evidenceItem = items.find((u) => u.at === evidenceAt) ?? null;
+  const viewItem = items.find((u) => u.at === viewAt) ?? null;
+  const last = latestProgress(items);
+  const newest = [...items].reverse();
+
+  return (
+    <div className={full ? "prog full" : "prog"}>
+      <div className="prog-head">
+        <h3>Update progress</h3>
+        <span className="note">
+          {last ? `${items.length} update, terakhir ${last.pct}%` : "Belum ada update"}
+        </span>
+      </div>
+
+      {canAdd && (
+        <ProgressForm
+          initialText=""
+          initialPct={last?.pct ?? 0}
+          submitLabel="Simpan progress"
+          placeholder="Contoh: sudah cek 8 dari 14 laporan"
+          pending={add.pending}
+          errors={add.errors}
+          resetOnOk
+          run={(text, pct, reset) => add.run(() => addProgressAction(entryId, { text, pct }), reset)}
+        />
+      )}
+
+      {newest.length > 0 && (
+        <ol className="plist">
+          {newest.map((u) => (
+            <Item key={u.at} entryId={entryId} entryDate={entryDate} item={u}
+              canChange={canChange}
+              onEvidence={() => setEvidenceAt(u.at)}
+              onView={full ? undefined : () => setViewAt(u.at)}
+            />
+          ))}
+        </ol>
+      )}
+      {!canAdd && newest.length === 0 && <p className="note">Tidak ada update progress untuk pekerjaan ini.</p>}
+
+      {/* Di luar panel hijau supaya gaya panel jam tidak ikut mewarnai jendela ini. */}
+      {viewItem &&
+        createPortal(
+          <Dialog
+            open
+            onClose={() => setViewAt(null)}
+            title="Update progress"
+            description={title}
+            footer={<button className="btn" onClick={() => setViewAt(null)}>Tutup</button>}
+          >
+            <div className="pdetail">
+              <div className="pdhead">
+                <b>{clockOf(viewItem.at)}</b>
+                <small>{formatDateShort(dateOf(viewItem.at))}</small>
+                <span className="pbar" aria-hidden><i style={{ width: `${viewItem.pct}%` }} /></span>
+                <b className="ppct">{viewItem.pct}%</b>
+              </div>
+              <p>{viewItem.text}</p>
+              {viewItem.links.length > 0 && (
+                <p className="pev">
+                  {viewItem.links.map((l, i) => (
+                    <a key={l} href={l} target="_blank" rel="noopener noreferrer">Evidence {i + 1}</a>
+                  ))}
+                </p>
+              )}
+            </div>
+          </Dialog>,
+          document.body,
+        )}
+      {evidenceItem &&
+        createPortal(
+          <EvidenceDialog
+            entry={{ id: entryId, activity: "", description: "", links: [] }}
+            update={evidenceItem}
+            onClose={() => setEvidenceAt(null)}
+          />,
+          document.body,
+        )}
+    </div>
+  );
+}
+
+/** Jendela untuk melihat (dan mengelola) update progress dari tabel pekerjaan. */
+export function ProgressDialog({
+  entry,
+  canChange,
+  today,
+  onClose,
+}: {
+  entry: { id: string; date: string; activity: string; description: string; running: boolean; progress: readonly ProgressUpdate[] } | null;
+  canChange: boolean;
+  today: string;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      open={entry !== null}
+      onClose={onClose}
+      title="Update Progress"
+      description={entry ? `${entry.activity}: ${entry.description}` : undefined}
+      footer={<button className="btn" onClick={onClose}>Tutup</button>}
+    >
+      {entry && (
+        <ProgressLog
+          entryId={entry.id}
+          entryDate={entry.date}
+          items={entry.progress}
+          canAdd={canChange && entry.running && entry.date === today}
+          canChange={canChange}
+          full
+        />
+      )}
+    </Dialog>
+  );
+}
+
+/** Ringkas satu baris untuk tabel: batang persen terakhir dan isinya. */
+export function ProgressMini({ items }: { items: readonly ProgressUpdate[] }) {
+  const last = latestProgress(items);
+  if (!last) return null;
+  return (
+    <div className="pmini" title={`${last.at}: ${last.text}`}>
+      <span className="pbar" aria-hidden><i style={{ width: `${last.pct}%` }} /></span>
+      <b>{last.pct}%</b>
+      <span className="sub">{clockOf(last.at)} · {last.text}</span>
+    </div>
+  );
+}

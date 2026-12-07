@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { finishAction, startAction } from "@/app/actions";
 import { formatClock, formatElapsed, jakartaNow } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
+import type { ProgressUpdate } from "@/domain/progress";
 import { Dialog, Field } from "./Dialog";
+import { ProgressLog } from "./ProgressLog";
+import { AddTodoDialog, TodoList, type TodoItem } from "./TodoPanel";
 import { useRunner, useServerNow } from "./use-runner";
 
 export interface RunningInfo {
@@ -14,6 +17,7 @@ export interface RunningInfo {
   date: string;
   startSecs: number;
   startedAt: number | null;
+  progress: readonly ProgressUpdate[];
 }
 
 /**
@@ -26,23 +30,57 @@ export function TimerPanel({
   serverEpoch,
   today,
   onCorrect,
+  todos,
+  finishRequest,
 }: {
   running: RunningInfo | null;
   activities: readonly ActivityOption[];
+  /** Rencana kerja hari ini; tampil di panel ini supaya Mulai ada di satu tempat. */
+  todos: readonly TodoItem[];
   serverEpoch: number;
   today: string;
   /** Opens the correction dialog for a task left running from an earlier day. */
   onCorrect: (id: string) => void;
+  /** Dari tabel "Pekerjaan hari ini": membuka dialog Akhiri pekerjaan untuk pekerjaan yang berjalan. */
+  finishRequest?: { nonce: number } | null;
 }) {
   const now = useServerNow(serverEpoch);
   const start = useRunner();
   const finish = useRunner();
   const [activity, setActivity] = useState("");
   const [description, setDescription] = useState("");
+  // Rencana yang dipilih dari menu Kegiatan; ikut terkirim agar rencana itu ditandai Berjalan.
+  const [todoId, setTodoId] = useState<string | undefined>(undefined);
+  // Judul rencana di luar agenda yang diketik langsung di menu Kegiatan (tidak ada di daftar).
+  const [customTitle, setCustomTitle] = useState("");
+  const adhoc = activities.filter((a) => a.group.startsWith("9"));
+  const adhocActivity = (adhoc.find((a) => a.code === "X04") ?? adhoc[0])?.name ?? "";
   const [finishing, setFinishing] = useState(false);
   const [status, setStatus] = useState<"Selesai" | "Tertunda">("Selesai");
   const [note, setNote] = useState("");
   const [finalText, setFinalText] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+
+  useEffect(() => {
+    if (!finishRequest || !running || running.date !== today) return;
+    finish.clear();
+    setFinalText(running.description);
+    setFinishing(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finishRequest]);
+
+  const plan = (
+    <div className="plan">
+      <div className="plan-head">
+        <h3>Rencana Kerja Diluar Agenda</h3>
+        <button className="btn small" onClick={() => setAddOpen(true)}>
+          Tambah rencana
+        </button>
+      </div>
+      <TodoList todos={todos} today={today} busy={running !== null} />
+    </div>
+  );
+  const addDialog = <AddTodoDialog open={addOpen} onClose={() => setAddOpen(false)} activities={activities} today={today} />;
 
   if (running) {
     const stale = running.date !== today;
@@ -65,6 +103,10 @@ export function TimerPanel({
           {running.description} · mulai {formatClock(running.startSecs)}
         </p>
 
+        {!stale && (
+          <ProgressLog entryId={running.id} entryDate={running.date} items={running.progress} canAdd canChange title={`${running.activity}: ${running.description}`} />
+        )}
+
         {stale ? (
           <div style={{ marginTop: 16 }}>
             <p className="err" style={{ marginBottom: 10 }}>
@@ -78,11 +120,13 @@ export function TimerPanel({
         ) : (
           <div style={{ marginTop: 18 }}>
             <button className="btn stop big" onClick={() => { finish.clear(); setFinalText(running.description); setFinishing(true); }}>
-              Selesai
+              Akhiri pekerjaan
             </button>
           </div>
         )}
+        {plan}
       </section>
+        {addDialog}
 
         <Dialog
           open={finishing}
@@ -138,6 +182,7 @@ export function TimerPanel({
   }
 
   return (
+    <>
     <section className="deck" aria-label="Mulai pekerjaan">
       <h2>Mulai pekerjaan</h2>
       <div className="clock" aria-hidden>
@@ -147,7 +192,13 @@ export function TimerPanel({
         Jam mulai dicatat otomatis saat Anda menekan tombol.
       </p>
       <Field label="Kegiatan" error={start.errors.activity}>
-        <ActivitySelect value={activity} onChange={setActivity} options={activities} />
+        <ActivitySelect
+          value={activity}
+          display={customTitle ? `Di luar agenda: ${customTitle}` : undefined}
+          onChange={(v) => { setActivity(v); setTodoId(undefined); setCustomTitle(""); }}
+          onAddCustom={(title) => { setActivity(adhocActivity); setDescription(title); setTodoId(undefined); setCustomTitle(title); }}
+          options={activities}
+        />
       </Field>
       <Field label="Uraian pekerjaan" error={start.errors.description}>
         <input
@@ -157,7 +208,7 @@ export function TimerPanel({
           onChange={(e) => setDescription(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !start.pending) {
-              start.run(() => startAction({ activity, description }), () => setDescription(""));
+              start.run(() => startAction({ activity, description, todoId }), () => { setDescription(""); setTodoId(undefined); setCustomTitle(""); });
             }
           }}
         />
@@ -166,10 +217,13 @@ export function TimerPanel({
       <button
         className="btn go big"
         disabled={start.pending}
-        onClick={() => start.run(() => startAction({ activity, description }), () => setDescription(""))}
+        onClick={() => start.run(() => startAction({ activity, description, todoId }), () => { setDescription(""); setTodoId(undefined); setCustomTitle(""); })}
       >
         {start.pending ? "Memulai…" : "Mulai"}
       </button>
+      {plan}
     </section>
+    {addDialog}
+    </>
   );
 }

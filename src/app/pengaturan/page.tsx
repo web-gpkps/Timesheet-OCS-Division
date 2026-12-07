@@ -27,7 +27,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
       <div className="page-head">
         <div>
           <h1>Pengaturan</h1>
-          <p>Data induk yang dibaca dan ditulis ke sheet Pegawai, Kegiatan, dan Libur.</p>
+          <p>Data induk yang dibaca dan ditulis ke Database (Pegawai, Kegiatan, dan Libur).</p>
         </div>
       </div>
       <nav className="tabs" aria-label="Bagian pengaturan">
@@ -65,7 +65,7 @@ async function LogPanel() {
   const lines = await readLog(150);
   return (
     <section className="panel">
-      <header><h2>Log aktivitas</h2><span className="note">150 kejadian terakhir; seluruhnya ada di sheet Log Aktivitas</span></header>
+      <header><h2>Log aktivitas</h2><span className="note">150 kejadian terakhir; seluruhnya ada di Database (Log Aktivitas)</span></header>
       {lines.length === 0 ? (
         <div className="empty"><b>Belum ada aktivitas tercatat.</b>Setiap mulai, selesai, koreksi, dan penghapusan akan muncul di sini.</div>
       ) : (

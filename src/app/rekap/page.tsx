@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
-import { PrintButton } from "@/components/PrintButton";
+import { ExportMenu } from "@/components/ExportMenu";
 import { readEntries, toViews } from "@/data/entries";
 import { readMaster } from "@/data/master";
-import { dailyGrid, holidaySet, monthReport, yearGrid } from "@/domain/report";
+import { GroupHoursTable } from "@/components/GroupHoursTable";
+import { dailyGrid, groupDetails, holidaySet, monthEnd, monthReport, monthStart, yearGrid } from "@/domain/report";
 import { requireManager } from "@/lib/auth";
 import {
   DAYS_SHORT_ID,
@@ -46,9 +47,9 @@ export default async function ReportPage({ searchParams }: { searchParams: Searc
       <div className="page-head">
         <div>
           <h1>Rekap dan laporan</h1>
-          <p>Dihitung dengan aturan yang sama seperti sheet Laporan Direksi, Rekap Harian, dan Rekap Tahunan.</p>
+          <p>Dihitung dengan aturan yang sama seperti Laporan Direksi, Rekap Harian, dan Rekap Tahunan di Database.</p>
         </div>
-        <PrintButton />
+        <ExportMenu today={now.date} month={month} year={year} />
       </div>
 
       <nav className="tabs no-print" aria-label="Jenis laporan">
@@ -129,28 +130,7 @@ function MonthlyReport({
         </div>
       </section>
 
-      <section className="panel">
-        <header><h2>Jam per kelompok kegiatan</h2><span className="note">Standar ABK dibaca dari sheet Laporan Direksi</span></header>
-        <div className="scroll">
-          <table className="t">
-            <thead>
-              <tr><th>Kelompok</th><th className="num">Jam Div. Head</th><th className="num">Jam Analyst</th><th className="num">Total</th><th className="num">Standar ABK Analyst / bulan</th><th className="num">Selisih Analyst vs ABK</th></tr>
-            </thead>
-            <tbody>
-              {r.groups.map((g) => (
-                <tr key={g.group}>
-                  <td>{g.group}</td>
-                  <td className="num">{h(g.head)}</td>
-                  <td className="num">{h(g.analyst)}</td>
-                  <td className="num">{h(g.total)}</td>
-                  <td className="num">{g.abk === null ? "—" : h(g.abk)}</td>
-                  <td className={`num ${g.gap !== null && g.gap < 0 ? "neg" : "pos"}`}>{g.gap === null ? "—" : h(g.gap)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <GroupHoursTable key={month} rows={r.groups} details={groupDetails(views, monthStart(month), monthEnd(month))} />
     </div>
   );
 }

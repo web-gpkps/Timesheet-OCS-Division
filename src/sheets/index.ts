@@ -3,7 +3,8 @@ import "server-only";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hashPin } from "@/lib/pin";
-import { googleCredentials, TAB } from "./config";
+import { dateToSerial } from "@/lib/time";
+import { googleCredentials, JADWAL_HEADER, RUTIN_HEADER, TAB } from "./config";
 import { CachingTransport } from "./caching-transport";
 import { GoogleSheetsTransport } from "./google-transport";
 import { MemorySheetsTransport } from "./memory-transport";
@@ -30,6 +31,8 @@ export const INPUT_HEADER: string[] = [
   // Added by this app, right of the manager's columns:
   "ID Entri", "Mulai tercatat (server)", "Selesai tercatat (server)",
   "Terakhir diubah", "Alasan koreksi", "Sumber",
+  // Update progress selama pekerjaan berjalan, satu baris per update (lihat domain/progress.ts):
+  "Detail Progress",
 ];
 export const TODO_HEADER = [
   "ID", "Tanggal", "Nama", "Kegiatan", "Uraian", "Status", "ID Entri", "Dibuat",
@@ -54,6 +57,19 @@ function loadFixture(): MasterFixture {
     return JSON.parse(readFileSync(join(process.cwd(), "src", "fixtures", "master-fixture.json"), "utf-8")) as MasterFixture;
   } catch {
     throw new Error("Mode offline butuh src/fixtures/master-fixture.json (hanya lokal). Buat dengan scripts/export-fixture.py.");
+  }
+}
+
+/** Agenda 2027 untuk mode offline (opsional; dibuat scripts/export-jadwal.py). Tanggal jadi angka serial seperti di sheet. */
+function offlineJadwal(): CellValue[][] {
+  try {
+    const f = JSON.parse(
+      readFileSync(join(process.cwd(), "src", "fixtures", "jadwal-fixture.json"), "utf-8"),
+    ) as { rows: string[][] };
+    const serial = (d: string): CellValue => (d ? dateToSerial(d) : "");
+    return [[...JADWAL_HEADER], ...f.rows.map((r) => [r[0]!, serial(r[1]!), serial(r[2]!), ...r.slice(3)] as CellValue[])];
+  } catch {
+    return [[...JADWAL_HEADER]];
   }
 }
 
@@ -93,6 +109,8 @@ function offlineSheet(): Record<string, CellValue[][]> {
     [TAB.libur]: libur,
     [TAB.laporan]: laporan,
     [TAB.todo]: [TODO_HEADER],
+    [TAB.jadwal]: offlineJadwal(),
+    [TAB.rutinSelesai]: [[...RUTIN_HEADER]],
     [TAB.akun]: akun,
     [TAB.log]: [LOG_HEADER],
   };

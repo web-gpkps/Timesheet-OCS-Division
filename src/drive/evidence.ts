@@ -71,7 +71,7 @@ function evidenceAuth() {
   const refreshToken = process.env.GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN?.trim();
   if (!clientId || !clientSecret || !refreshToken) {
     throw new Error(
-      "Konfigurasi OAuth Google Drive belum lengkap. Isi GOOGLE_DRIVE_OAUTH_CLIENT_ID, GOOGLE_DRIVE_OAUTH_CLIENT_SECRET, dan GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN.",
+      "Konfigurasi OAuth Database belum lengkap. Isi GOOGLE_DRIVE_OAUTH_CLIENT_ID, GOOGLE_DRIVE_OAUTH_CLIENT_SECRET, dan GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN.",
     );
   }
   const key = `${clientId}\0${clientSecret}\0${refreshToken}`;
@@ -92,7 +92,7 @@ const evidenceFingerprint = (entryId: string, fileName: string, md5: string): st
 async function accessToken(client: ReturnType<typeof evidenceAuth>): Promise<string> {
   try {
     const result = await client.getAccessToken();
-    if (!result.token) throw new Error("Google Drive tidak mengembalikan access token.");
+    if (!result.token) throw new Error("Database tidak mengembalikan access token.");
     return result.token;
   } catch (error) {
     throw driveFriendlyError(error);
@@ -154,7 +154,7 @@ export async function startEvidenceUploadSession(
   }
   if (!response.ok) throw await driveResponseError(response);
   const sessionUrl = response.headers.get("location");
-  if (!sessionUrl) throw new Error("Google Drive tidak mengembalikan alamat sesi upload.");
+  if (!sessionUrl) throw new Error("Database tidak mengembalikan alamat sesi upload.");
   return { sessionUrl, nonce, fileName, mimeType };
 }
 
@@ -198,7 +198,7 @@ export async function completeEvidenceUpload(
   if (metadataError) await rejectUploadedFile(drive, fileId, metadataError);
   const checksum = file.md5Checksum;
   if (!checksum) {
-    return rejectUploadedFile(drive, fileId, "Google Drive tidak mengembalikan checksum file evidence.");
+    return rejectUploadedFile(drive, fileId, "Database tidak mengembalikan checksum file evidence.");
   }
 
   const token = await accessToken(client);
@@ -353,14 +353,14 @@ function driveFriendlyError(error: unknown): Error {
   const message = error instanceof Error ? error.message : String(error);
   if (/invalid_grant/i.test(message)) {
     return new Error(
-      "Otorisasi Google Drive sudah tidak berlaku. Admin perlu membuat GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN baru lalu redeploy.",
+      "Otorisasi Database sudah tidak berlaku. Admin perlu membuat GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN baru lalu redeploy.",
     );
   }
   if (/storage quota|storageQuotaExceeded/i.test(message)) {
-    return new Error("Kuota penyimpanan akun pemilik folder Google Drive tidak mencukupi.");
+    return new Error("Kuota penyimpanan akun pemilik folder Database tidak mencukupi.");
   }
   if (/timeout|aborted|ECONNRESET/i.test(message)) {
-    return new Error("Google Drive tidak merespons sampai batas waktu. Silakan coba lagi.");
+    return new Error("Database tidak merespons sampai batas waktu. Silakan coba lagi.");
   }
   return error instanceof Error ? error : new Error(message);
 }
@@ -368,6 +368,6 @@ function driveFriendlyError(error: unknown): Error {
 async function driveResponseError(response: Response): Promise<Error> {
   const body = await response.text();
   return driveFriendlyError(
-    new Error(`Google Drive menolak upload (${response.status}): ${body.slice(0, 500)}`),
+    new Error(`Database menolak upload (${response.status}): ${body.slice(0, 500)}`),
   );
 }

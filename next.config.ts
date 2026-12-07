@@ -39,6 +39,16 @@ const nextConfig: NextConfig = {
     ];
   },
   outputFileTracingRoot: path.join(import.meta.dirname, "."),
+  // Pustaka ekspor Word/PowerPoint/Excel dimuat apa adanya di server, tidak dibundel.
+  serverExternalPackages: ["docx", "pptxgenjs", "exceljs"],
+  // Gambar template (logo, latar sampul) dibaca lewat fs oleh route ekspor Rekap.
+  outputFileTracingIncludes: {
+    "/rekap/word": ["./src/export/assets/**"],
+    "/rekap/pdf": ["./src/export/assets/**"],
+    "/rekap/pptx": ["./src/export/assets/**"],
+    "/rekap/excel": ["./src/export/assets/**"],
+    "/riwayat/excel": ["./src/export/assets/**"],
+  },
 };
 
 export default nextConfig;

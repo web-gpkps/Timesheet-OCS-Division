@@ -1,7 +1,7 @@
 "use client";
 
 import type { ActivityOption } from "./ActivitySelect";
-import { CsvButton } from "./CsvButton";
+import { ExcelButton } from "./ExcelButton";
 import { EntriesTable } from "./EntriesTable";
 import type { EntryRow } from "./EntryDialogs";
 
@@ -12,7 +12,7 @@ export function HistoryBoard({
   viewerName,
   canEditAll,
   editableNames,
-  filename,
+  excelHref,
 }: {
   entries: readonly EntryRow[];
   activities: readonly ActivityOption[];
@@ -20,13 +20,13 @@ export function HistoryBoard({
   viewerName: string;
   canEditAll: boolean;
   editableNames: readonly string[];
-  filename: string;
+  excelHref: string;
 }) {
   return (
     <section className="panel">
       <header>
         <h2>Daftar pekerjaan</h2>
-        <CsvButton rows={entries} filename={filename} />
+        <ExcelButton href={excelHref} disabled={entries.length === 0} />
       </header>
       <div style={{ paddingTop: 10 }}>
         <EntriesTable

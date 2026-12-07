@@ -25,7 +25,7 @@ function unavailable(request: Request): Response | null {
   }
   if (isMemoryTransport()) {
     return Response.json(
-      { error: "Upload ke Google Drive tidak tersedia pada mode offline. Gunakan Link evidence." },
+      { error: "Upload ke Database tidak tersedia pada mode offline. Gunakan Link evidence." },
       { status: 503 },
     );
   }
@@ -35,7 +35,7 @@ function unavailable(request: Request): Response | null {
     return Response.json(
       {
         error:
-          "Upload file belum aktif karena koneksi Google Drive belum dikonfigurasi. Gunakan Link evidence untuk sementara dan minta admin melengkapi konfigurasi.",
+          "Upload file belum aktif karena koneksi Database belum dikonfigurasi. Gunakan Link evidence untuk sementara dan minta admin melengkapi konfigurasi.",
       },
       { status: 503 },
     );
@@ -135,8 +135,8 @@ export async function PATCH(request: Request, context: Context) {
 function failure(error: unknown): Response {
   const message = error instanceof Error ? error.message : String(error);
   const safe = [
-    /^Otorisasi Google Drive/, /^Konfigurasi OAuth Google Drive/, /^Kuota penyimpanan/,
-    /^Google Drive tidak merespons/, /^Sesi upload evidence/, /^Ukuran file evidence/, /^Isi file tidak sesuai/,
+    /^Otorisasi Database/, /^Konfigurasi OAuth Database/, /^Kuota penyimpanan/,
+    /^Database tidak merespons/, /^Sesi upload evidence/, /^Ukuran file evidence/, /^Isi file tidak sesuai/,
     /^Foto harus/, /^Dokumen harus/, /^Tipe file/,
   ].some((p) => p.test(message));
   return Response.json(

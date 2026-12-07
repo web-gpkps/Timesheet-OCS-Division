@@ -13,42 +13,35 @@ export interface TodoItem {
   activity: string;
   description: string;
   status: "Belum" | "Berjalan" | "Selesai" | "Batal";
+  /** Berasal dari pekerjaan yang diputuskan Tertunda: ditandai menonjol sampai selesai. */
+  tertunda?: boolean;
+}
+
+/** Rencana yang masih menunggu atau berjalan (dipakai untuk hitungan di tab). */
+export function waitingTodos(todos: readonly TodoItem[]): TodoItem[] {
+  return todos.filter((t) => t.status === "Belum" || t.status === "Berjalan");
 }
 
 /** Today's plan. Each item can be started with one click, which opens a timed entry. */
-export function TodoPanel({
+export function TodoList({
   todos,
-  activities,
   today,
   busy,
 }: {
   todos: readonly TodoItem[];
-  activities: readonly ActivityOption[];
   today: string;
   /** A task is already running, so nothing else can be started. */
   busy: boolean;
 }) {
-  const add = useRunner();
   const act = useRunner();
-  const [open, setOpen] = useState(false);
-  const [activity, setActivity] = useState("");
-  const [description, setDescription] = useState("");
-  const [forDate, setForDate] = useState(today);
   const [actingId, setActingId] = useState<string | null>(null);
 
   const visible = todos.filter((t) => t.status !== "Batal");
-  const waiting = visible.filter((t) => t.status === "Belum" || t.status === "Berjalan");
+  const waiting = waitingTodos(visible);
   const doneCount = visible.filter((t) => t.status === "Selesai").length;
 
   return (
-    <section className="panel" aria-label="Rencana kerja">
-      <header>
-        <h2>Rencana kerja</h2>
-        <button className="btn small" onClick={() => { add.clear(); setForDate(today); setOpen(true); }}>
-          Tambah rencana
-        </button>
-      </header>
-
+    <>
       {visible.length === 0 ? (
         <div className="empty">
           <b>Belum ada rencana untuk hari ini.</b>
@@ -58,7 +51,7 @@ export function TodoPanel({
       ) : (
         <ul className="todo">
           {[...waiting, ...visible.filter((t) => t.status === "Selesai")].map((t) => (
-            <li key={t.id} className={t.status === "Selesai" ? "done" : ""}>
+            <li key={t.id} className={t.status === "Selesai" ? "done" : t.tertunda ? "tertunda" : ""}>
               <div className="txt">
                 <b>{t.description}</b>
                 <span>
@@ -66,6 +59,7 @@ export function TodoPanel({
                   {t.date !== today ? ` · rencana ${formatDateShort(t.date)}` : ""}
                 </span>
               </div>
+              {t.tertunda && t.status !== "Selesai" && <span className="mark tertunda">Tertunda</span>}
               {t.status === "Belum" && (
                 <>
                   <button
@@ -106,41 +100,98 @@ export function TodoPanel({
           {doneCount} dari {visible.length} rencana selesai.
         </p>
       )}
+    </>
+  );
+}
 
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Tambah rencana"
-        description="Rencana tidak menghitung jam. Jam baru terhitung saat Anda menekan Mulai."
-        footer={
-          <>
-            <button className="btn" onClick={() => setOpen(false)}>Tutup</button>
-            <button
-              className="btn go"
-              disabled={add.pending}
-              onClick={() =>
-                add.run(
-                  () => addTodoAction({ date: forDate, activity, description }),
-                  () => { setDescription(""); setOpen(false); },
-                )
-              }
-            >
-              {add.pending ? "Menyimpan…" : "Simpan rencana"}
-            </button>
-          </>
-        }
-      >
-        <Field label="Untuk tanggal" error={add.errors.date}>
-          <input type="date" value={forDate} min={today} onChange={(e) => setForDate(e.target.value)} />
+/** Dialog "Tambah rencana"; dibuka dari tombol di kartu Rencana & agenda kerja. */
+export function AddTodoDialog({
+  open,
+  onClose,
+  activities,
+  today,
+}: {
+  open: boolean;
+  onClose: () => void;
+  activities: readonly ActivityOption[];
+  today: string;
+}) {
+  const add = useRunner();
+  const [activity, setActivity] = useState("");
+  const [description, setDescription] = useState("");
+  const [forDate, setForDate] = useState(today);
+  // Kegiatan di luar daftar: nama diketik sendiri, kategorinya dibatasi ke kelompok "9. Di luar rencana kerja".
+  const [custom, setCustom] = useState(true);
+  const [title, setTitle] = useState("");
+  // Tanpa pilihan kategori: kegiatan buatan sendiri otomatis memakai satu kegiatan penampung di kelompok 9.
+  const adhoc = activities.filter((a) => a.group.startsWith("9"));
+  const adhocActivity = (adhoc.find((a) => a.code === "X04") ?? adhoc[0])?.name ?? "";
+
+  function toggleCustom(on: boolean) {
+    setCustom(on);
+  }
+
+  const payload = custom
+    ? {
+        date: forDate,
+        activity: adhocActivity,
+        description: [title.trim(), description.trim()].filter(Boolean).join(" — "),
+      }
+    : { date: forDate, activity, description };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Tambah rencana"
+      description="Rencana tidak menghitung jam. Jam baru terhitung saat Anda menekan Mulai."
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>Tutup</button>
+          <button
+            className="btn go"
+            disabled={add.pending}
+            onClick={() =>
+              add.run(
+                () => addTodoAction(payload),
+                () => { setDescription(""); setTitle(""); onClose(); },
+              )
+            }
+          >
+            {add.pending ? "Menyimpan…" : "Simpan rencana"}
+          </button>
+        </>
+      }
+    >
+      <Field label="Untuk tanggal" error={add.errors.date}>
+        <input type="date" value={forDate} min={today} onChange={(e) => setForDate(e.target.value)} />
+      </Field>
+      <div className="field">
+        <label><span>Kegiatan</span></label>
+        <div className="seg-pick" role="radiogroup" aria-label="Cara mengisi kegiatan" style={{ marginBottom: 10 }}>
+          <label>
+            <input type="radio" name="cara-kegiatan" checked={custom} onChange={() => toggleCustom(true)} />
+            Tambah kegiatan (diketik)
+          </label>
+          <label>
+            <input type="radio" name="cara-kegiatan" checked={!custom} onChange={() => toggleCustom(false)} />
+            Pilih kegiatan
+          </label>
+        </div>
+      </div>
+      {custom ? (
+        <Field label="Judul kegiatan" error={add.errors.description ?? add.errors.activity}>
+          <input value={title} maxLength={200} placeholder="Contoh: Persiapan tamu audit BPK" onChange={(e) => setTitle(e.target.value)} />
         </Field>
-        <Field label="Kegiatan" error={add.errors.activity}>
+      ) : (
+        <Field label="Cari atau pilih dari daftar" error={add.errors.activity}>
           <ActivitySelect value={activity} onChange={setActivity} options={activities} />
         </Field>
-        <Field label="Apa yang akan dikerjakan" error={add.errors.description}>
-          <textarea value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} />
-        </Field>
-        {add.errors.form && <p className="err" role="alert">{add.errors.form}</p>}
-      </Dialog>
-    </section>
+      )}
+      <Field label={custom ? "Uraian (opsional)" : "Apa yang akan dikerjakan"} error={custom ? undefined : add.errors.description}>
+        <textarea value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} />
+      </Field>
+      {add.errors.form && <p className="err" role="alert">{add.errors.form}</p>}
+    </Dialog>
   );
 }

@@ -77,6 +77,15 @@ export function formatHours(hours: number): string {
   return m === 0 ? `${h} jam` : `${h} j ${m} m`;
 }
 
+/** Durasi jam:menit:detik, mis. 2.2583 jam menjadi "2:15:30". Negatif diberi tanda minus. */
+export function formatHms(hours: number): string {
+  const total = Math.round(Math.abs(hours) * 3600);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return `${hours < 0 && total > 0 ? "-" : ""}${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
 export function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(total / 3600);
@@ -126,4 +135,10 @@ export function daysInMonth(month: string): number {
 
 export function addDays(date: string, days: number): string {
   return serialToDate(dateToSerial(date) + days);
+}
+
+/** Senin sampai Minggu dari minggu yang memuat `date`. */
+export function weekRange(date: string): { from: string; to: string } {
+  const from = addDays(date, -((weekdayOf(date) + 6) % 7));
+  return { from, to: addDays(from, 6) };
 }

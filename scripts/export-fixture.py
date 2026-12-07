@@ -1,7 +1,7 @@
 """Reads the manager's workbook and writes src/fixtures/master-fixture.json
 (Pegawai, Kegiatan, Libur, ABK standards) for offline/local mode.
 
-Usage:  python scripts/export-fixture.py "time sheet ocs 2027 final.xlsx"
+Usage:  python scripts/export-fixture.py "docs/time sheet ocs 2027 final.xlsx"
 """
 import json
 import sys
@@ -11,7 +11,7 @@ from datetime import datetime, date
 warnings.filterwarnings("ignore")
 import openpyxl
 
-path = sys.argv[1] if len(sys.argv) > 1 else "time sheet ocs 2027 final.xlsx"
+path = sys.argv[1] if len(sys.argv) > 1 else "docs/time sheet ocs 2027 final.xlsx"
 wb = openpyxl.load_workbook(path, data_only=True)
 
 

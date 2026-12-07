@@ -92,7 +92,25 @@ export async function markTodoDone(entryId: string): Promise<void> {
 }
 
 /** Work paused or its entry removed: the plan goes back on the list so it can be restarted. */
-export async function markTodoOpen(entryId: string): Promise<void> {
+export async function markTodoOpen(entryId: string): Promise<boolean> {
   const found = (await load()).find((p) => p.todo.entryId === entryId);
   if (found && found.todo.status !== "Batal") await setStatus(found.row, "Belum", "");
+  return found !== undefined;
+}
+
+/**
+ * Pekerjaan yang diputuskan Tertunda tidak boleh hilang keesokan harinya: bila belum punya rencana yang menaunginya,
+ * dibuatkan rencana (To Do) berstatus Belum. Rencana Belum dari hari sebelumnya tetap tampil sampai selesai atau dibatalkan.
+ * Tidak membuat ganda bila rencana terbuka dengan kegiatan dan uraian yang sama sudah ada.
+ */
+export async function ensureCarryOverTodo(owner: string, date: string, activity: string, description: string): Promise<void> {
+  const open = (await load()).some(
+    (p) =>
+      p.todo.name === owner && p.todo.activity === activity && p.todo.description === description &&
+      (p.todo.status === "Belum" || p.todo.status === "Berjalan"),
+  );
+  if (open) return;
+  const id = newId();
+  await getTransport().appendRows(TAB.todo, [[id, date, owner, activity, description, "Belum", "", stamp()]]);
+  await logAction(owner, "Rencana", id, `${date} ${activity} — ${description} (Tertunda, dilanjutkan)`);
 }

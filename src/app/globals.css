@@ -108,6 +108,37 @@ a { color: var(--green-ink); }
 .deck .field input, .deck .field select { background: #0a7852; border-color: #4bb48f; color: #fff; }
 .deck .field input::placeholder { color: #9fd3bd; }
 .deck .err { color: #ffd2c7; }
+/* pilih kegiatan: klik atau ketik untuk mencari */
+.combo { display: block; }
+.combo-list { list-style: none; margin: 4px 0 0; padding: 4px; max-height: 240px; overflow: auto; background: #fff; color: var(--tarmac); border: 1px solid #9bbfae; border-radius: var(--r); font-weight: 400; box-shadow: 0 6px 18px rgba(8, 60, 40, .18); }
+.combo-list ul { list-style: none; margin: 0; padding: 0; }
+.combo-list .grp { display: block; padding: 8px 8px 3px; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--green-ink); }
+.combo-list [role="option"] { padding: 7px 10px; border-radius: 3px; cursor: pointer; line-height: 1.3; }
+.combo-list [role="option"].on { background: var(--green-wash); }
+.combo-list [role="option"].chosen { font-weight: 700; color: var(--green-ink); }
+.combo-empty { padding: 10px; color: var(--muted); }
+.combo-list .combo-add { position: sticky; bottom: -4px; margin-top: 4px; padding: 9px 10px; background: #eaf6ef; border-top: 1px solid #9bbfae; cursor: pointer; display: flex; flex-direction: column; gap: 1px; color: var(--green-ink); }
+.combo-list .combo-add span { font-size: 13px; color: var(--tarmac); overflow-wrap: anywhere; }
+.combo-list .combo-add.on { background: #d6eee2; }
+/* rencana kerja di dalam panel hijau */
+.deck .plan { margin-top: 22px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.28); }
+.deck .plan-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px; }
+.deck .plan-head h3 { margin: 0; font-size: 17px; color: #c9eddd; }
+.deck .plan .todo li { border-bottom-color: rgba(255,255,255,.18); padding: 10px 0; }
+.deck .plan .txt span, .deck .plan .note { color: #bfe6d5; }
+.deck .plan .txt b { color: #fff; }
+.deck .plan .empty { color: #bfe6d5; padding: 8px 0; }
+.deck .plan .empty b { color: #fff; }
+.deck .plan p.note, .deck .plan p.err { padding-left: 0 !important; padding-right: 0 !important; }
+.deck > .btn.go.big { background: #d92d20; border-color: #d92d20; color: #fff; }
+.deck > .btn.go.big:hover:not(:disabled) { background: #b42318; border-color: #b42318; }
+.btn.go.mulai { background: #d92d20; border-color: #d92d20; color: #fff; }
+.btn.go.mulai:hover:not(:disabled) { background: #b42318; border-color: #b42318; }
+.deck .plan .btn { background: transparent; border-color: #7fcfae; color: #f1fbf6; }
+.deck .plan .btn:hover { background: rgba(255,255,255,.12); border-color: #fff; }
+.deck .plan .btn.go { background: #d92d20; border-color: #d92d20; color: #fff; }
+.deck .plan .btn.go:hover { background: #b42318; border-color: #b42318; }
+.deck .plan .mark { color: #fff; }
 .pulse { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--amber); margin-right: 8px; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
@@ -138,6 +169,17 @@ a { color: var(--green-ink); }
 .field input, .field select, .field textarea {
   width: 100%; min-height: 42px; padding: 8px 11px; border: 1px solid #9bbfae; border-radius: var(--r); background: #fff;
 }
+.three > .field { align-content: start; }
+.time24 { position: relative; }
+.time24 input { font-variant-numeric: tabular-nums; }
+.time24-pop { position: fixed; z-index: 2000; padding: 10px; background: #fff; border: 1px solid #9bbfae; border-radius: 10px; box-shadow: 0 10px 28px rgba(10, 60, 40, .22); }
+.time24-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.time24-title { margin: 0 0 6px; text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--green-ink); }
+.time24-col { overflow-y: auto; padding: 4px; border: 1px solid var(--line); border-radius: 8px; }
+.time24-col button { display: block; width: 100%; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; text-align: center; font-variant-numeric: tabular-nums; cursor: pointer; }
+.time24-col button:hover { background: var(--green-wash); }
+.time24-col button.act { background: var(--green-wash); font-weight: 600; }
+.time24-col button.on { background: var(--green); color: #fff; font-weight: 600; }
 .field textarea { min-height: 76px; resize: vertical; }
 .field .hint { font-size: 12.5px; color: var(--muted); }
 .err { color: var(--red); font-size: 13.5px; font-weight: 500; }
@@ -152,6 +194,10 @@ a { color: var(--green-ink); }
 .mark.selesai { color: var(--green-ink); }
 .mark.proses { color: #8a6500; }
 .mark.tertunda { color: var(--red); }
+/* Tertunda harus langsung terlihat, selevel Overdue: pil oranye tua berhuruf kapital di semua daftar. */
+.mark.tertunda { background: #d9480f; color: #fff; font-weight: 700; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; }
+.mark.tertunda::before { display: none; }
+.todo li.tertunda, .todo.agenda li.ditunda { background: #ffe3cc; box-shadow: inset 4px 0 0 #d9480f; }
 .mark.proses::before { background: var(--amber); }
 
 /* ── Tables ──────────────────────────────────────────────────────────── */
@@ -163,6 +209,11 @@ table.t tr:last-child td { border-bottom: 0; }
 table.t td.num, table.t th.num { text-align: right; }
 table.t .sub { color: var(--muted); font-size: 12.5px; }
 table.t tr.running td { background: var(--amber-wash); }
+/* Pekerjaan Selesai di "Pekerjaan hari ini": abu-abu yang masih terbaca jelas; kolom aksi dan bukti tidak dipudarkan agar mudah diedit. */
+table.t tr.done td { background: #f1f3f1; }
+table.t tr.done td:not(.links):not(:has(.row-acts)) { color: #646b66; }
+table.t tr.done td b { color: #5b625d; }
+table.t tr.done .sub { color: #7a817c; }
 .clip { max-width: 360px; }
 .links a { display: inline-block; margin-right: 8px; }
 
@@ -205,6 +256,58 @@ table.t tr.running td { background: var(--amber-wash); }
 .todo .txt b { display: block; font-weight: 600; }
 .todo .txt span { color: var(--muted); font-size: 13px; }
 .todo li.done .txt { opacity: .55; text-decoration: line-through; }
+.todo .txt .hint { display: block; font-size: 12px; color: #8a6500; }
+.todo .confirm-note { flex: 0 1 300px; min-width: 150px; color: var(--red); font-size: 12.5px; font-weight: 600; line-height: 1.35; text-align: right; }
+.todo .txt .hint.confirm { color: var(--red); font-weight: 600; }
+.todo li.group-label { background: var(--green-wash); font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--green-ink); padding: 6px 18px; }
+.agenda-search { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line-soft); }
+.agenda-search input { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 7px 11px; border: 1px solid #9bbfae; border-radius: var(--r); background: #fff; }
+.agenda-search .note { white-space: nowrap; }
+.todo li.fold { padding: 0; background: var(--green-wash); }
+.todo li.fold button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 18px; border: 0; background: none; cursor: pointer; font: inherit; font-weight: 700; color: var(--green-ink); text-align: left; }
+.todo li.fold button:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.todo li.fold .caret { display: inline-block; font-size: 12px; transition: transform .15s; }
+.todo li.fold button[aria-expanded="true"] .caret { transform: rotate(90deg); }
+.todo li.fold .n { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .todo li.fold .caret { transition: none; } }
+.agenda .due { font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.agenda .due.hari-ini { color: var(--green-ink); }
+.agenda .due.late { color: var(--red); }
+.chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--green-wash); color: var(--green-ink); white-space: nowrap; }
+.tabs .count { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--line-soft); color: var(--tarmac); font-size: 12px; line-height: 20px; }
+.tabs .count.late { background: var(--red-wash); color: var(--red); }
+/* Agenda: hari-H kuning muda menyala, Overdue merah muda menyala, selesai abu-abu pudar dengan coretan tipis. */
+.tabs .tab-sep { align-self: stretch; width: 1px; margin: 8px 8px; background: var(--line); }
+.todo.agenda li.hari-h { background: #fff59a; box-shadow: inset 4px 0 0 #f2c200; }
+.todo.agenda li.overdue { background: #ffc4dd; box-shadow: inset 4px 0 0 #e0357f; }
+.todo.agenda li.hari-h .txt span, .todo.agenda li.overdue .txt span { color: #4a4a40; }
+.todo.agenda li.done { background: #f3f4f2; }
+.todo.agenda li.done .txt { opacity: .5; color: #7b807c; text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: #8b908c; }
+.todo.agenda li.done .txt b { color: #7b807c; font-weight: 500; }
+/* Kotak pilih file bukti: tempel (Ctrl+V), seret, atau klik. */
+.filedrop-label { font-weight: 600; font-size: 13px; color: var(--green-ink); }
+.filedrop { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border: 2px dashed #8fbfa8; border-radius: 8px; background: #f4fbf7; cursor: pointer; transition: background .15s, border-color .15s; }
+.filedrop:hover, .filedrop:focus-visible { background: #e8f6ef; border-color: var(--green); outline: none; }
+.filedrop:focus-visible { box-shadow: 0 0 0 3px rgba(11, 138, 95, .25); }
+.filedrop.over { background: var(--green-wash); border-color: var(--green-ink); border-style: solid; }
+.filedrop[aria-disabled="true"] { opacity: .6; cursor: default; }
+.filedrop-ico { flex: none; width: 40px; height: 40px; border-radius: 8px; background: var(--green-wash); color: var(--green-ink); display: grid; place-items: center; font-size: 20px; }
+.filedrop-text, .filedrop-name { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.filedrop-text b, .filedrop-name b { font-size: 14.5px; color: #12332a; }
+.filedrop-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filedrop-text span, .filedrop-name span { font-size: 12.5px; color: #5d6f67; }
+.filedrop.has-file { cursor: default; border-style: solid; border-width: 1px; border-color: var(--line); background: #fff; padding: 10px 12px; }
+.filedrop-thumb { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: #eef3f0; }
+/* Tombol aksi baris pekerjaan (Update Progress, Upload Evidence, Koreksi, Hapus): samar sampai baris disorot atau difokus. "Akhiri pekerjaan" tetap jelas. */
+table.t .row-acts .btn:not(.stop) { opacity: .42; transition: opacity .15s; }
+table.t tr:hover .row-acts .btn, table.t tr:focus-within .row-acts .btn { opacity: 1; }
+@media (hover: none) { table.t .row-acts .btn:not(.stop) { opacity: .65; } }
+/* Tombol pembatalan (Urungkan/Kembalikan pada yang sudah selesai): samar sampai baris disorot, agar tidak terpencet tanpa sengaja. */
+.todo.agenda .btn.quiet { background: transparent; border-color: transparent; color: #7b807c; font-weight: 500; opacity: .4; transition: opacity .15s; }
+.todo.agenda li:hover .btn.quiet, .todo.agenda li:focus-within .btn.quiet, .todo.agenda .btn.quiet:focus-visible { opacity: 1; border-color: var(--line); }
+@media (hover: none) { .todo.agenda .btn.quiet { opacity: .6; } }
+.agenda .mark.overdue::before { display: none; }
+.agenda .mark.overdue { background: #e0357f; color: #fff; font-weight: 700; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 
 .banner { padding: 12px 16px; border-radius: var(--r); border: 1px solid; font-weight: 500; }
 .banner.warn { background: var(--amber-wash); border-color: #e3c24a; }
@@ -280,4 +383,179 @@ td.short { background: var(--amber-wash); }
   .panel { border: 1px solid #999; break-inside: avoid; }
 }
 
+/* ── Menu Download Report (Rekap) ─────────────────────────────────────────────── */
+.export-menu { position: relative; }
+.export-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 300px; margin: 0; padding: 6px; list-style: none; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 10px 30px rgba(6,60,44,.22); }
+.export-list a, .export-list button { display: grid; gap: 2px; width: 100%; padding: 10px 12px; border: 0; border-radius: 3px; background: none; text-align: left; text-decoration: none; color: var(--tarmac); font: inherit; cursor: pointer; }
+.export-list a:hover, .export-list button:hover, .export-list a:focus-visible, .export-list button:focus-visible { background: var(--green-wash); outline: none; }
+.export-list b { font-weight: 700; color: var(--green-ink); }
+.export-list span { font-size: 12.5px; color: var(--muted); }
+
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Panel Download Report: jenis laporan, tanggal, format */
+.export-panel { width: 340px; padding: 12px; display: grid; gap: 10px; }
+.export-periods { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.export-panel .export-periods button { display: block; padding: 8px 4px; border-radius: 0; text-align: center; font-weight: 600; font-size: 13px; background: var(--paper); border-right: 1px solid var(--line); }
+.export-panel .export-periods button:last-child { border-right: 0; }
+.export-panel .export-periods button.on { background: var(--green-deep); color: #fff; }
+.export-date { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.export-date input { font: inherit; font-size: 14px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r); background: #fff; color: var(--tarmac); }
+.export-range { margin: -4px 0 0; font-size: 12.5px; color: var(--muted); }
+.export-formats { margin: 0; padding: 6px 0 0; list-style: none; border-top: 1px solid var(--line-soft); }
+.export-formats a[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+
+
+/* ── Update progress (kolom Detail Progress) ─────────────────────────── */
+.prog { background: #fff; color: var(--tarmac); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; margin-top: 18px; text-align: left; }
+.prog-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.prog-head h3 { margin: 0; font-size: 16px; color: var(--green-ink); }
+.prog .note { color: var(--muted); font-size: 13px; }
+.pform { display: grid; gap: 10px; }
+.pform input[type="text"] { width: 100%; min-height: 42px; padding: 8px 11px; border: 1px solid #9bbfae; border-radius: var(--r); background: #fff; color: var(--tarmac); }
+.pform .prow { display: flex; gap: 8px; }
+.perr { margin: 0; color: var(--red); font-size: 13px; }
+.pslider { display: grid; grid-template-columns: 1fr 52px; align-items: center; gap: 12px; }
+.pslider output { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; color: var(--green-ink); }
+.pslider input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 10px; border-radius: 5px; margin: 0; cursor: pointer;
+  background: linear-gradient(to right, var(--green) var(--p, 0%), var(--line-soft) var(--p, 0%)); }
+.pslider input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 3px solid var(--green); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.pslider input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid var(--green); }
+.pslider input[type="range"]:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+/* Satu update = 3 baris rapat: [waktu | batang | % | keterangan], [link evidence], [tombol]. */
+.plist { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line-soft); max-height: 300px; overflow: auto; }
+.plist li { display: grid; gap: 4px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+.plist .pline { display: grid; grid-template-columns: 40px 44px 36px minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: 14px; line-height: 1.3; }
+.plist .pline .pbar { align-self: center; width: 44px; height: 6px; }
+.prog.full .plist .pline .pbar { align-self: start; margin-top: 7px; }
+.plist .when { display: grid; font-variant-numeric: tabular-nums; }
+.plist .when small { color: var(--muted); font-size: 11px; }
+.plist .ppct { font-size: 13px; color: var(--green-ink); font-variant-numeric: tabular-nums; text-align: right; }
+/* Ringkas: satu baris, dipotong "…". Lengkapnya lewat tombol View All di tiap update (jendela .pdetail). */
+.plist .ptext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prog.full .plist .ptext { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.prog.full .plist { max-height: none; }
+.pdetail { display: grid; gap: 10px; color: var(--tarmac); }
+.pdetail .pdhead { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.pdetail .pdhead small { color: var(--muted); }
+.pdetail .pdhead .ppct { color: var(--green-ink); }
+.pdetail p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.pdetail .pev { display: flex; gap: 12px; flex-wrap: wrap; }
+.pdetail .pev a { color: var(--green-ink); }
+.plist .pev { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; line-height: 1.2; }
+.plist .pev a { color: var(--green-ink); }
+.plist .perr { margin: 0; }
+.plist .acts { display: flex; gap: 6px; }
+/* Satu baris, selalu: tombol menyusut bersama (teks dipotong bila terpaksa), bukan turun ke baris baru. */
+.plist li { container-type: inline-size; }
+.plist .acts .btn { flex: 1 1 0; min-width: 0; min-height: 28px; padding: 0 6px; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plist .acts .btn:first-child { flex: 2.4 1 0; }
+.plist .acts .btn.view { flex: 1.3 1 0; }
+@container (max-width: 430px) { .plist .acts .opt { display: none; } }
+@container (max-width: 330px) { .plist .acts .btn { padding: 0 3px; font-size: 12px; } }
+.plist .acts .opt { font-weight: 500; color: var(--muted); font-size: 11.5px; }
+.plist li.editing { padding: 10px 0; }
+.pbar { display: block; width: 90px; height: 8px; background: var(--line-soft); border-radius: 4px; overflow: hidden; flex: none; }
+.pbar > i { display: block; height: 100%; background: var(--green); }
+.pmini { display: flex; align-items: center; gap: 8px; margin-top: 4px; min-width: 0; }
+.pmini > b { font-size: 12.5px; color: var(--green-ink); font-variant-numeric: tabular-nums; }
+.pmini .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 400px) { .plist .acts .btn { padding: 0 4px; font-size: 12px; } .plist .acts .opt { display: none; } }
+
+/* ── Tabel kelompok kegiatan yang bisa dibuka (Rekap > Laporan Direksi) ── */
+/* Tiga tingkat dalam satu tabel: kelompok > kegiatan > pekerjaan. Kolom angkanya sama, jadi jumlahnya bisa dibaca lurus ke bawah. */
+.head-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+table.groups tr.grp { cursor: pointer; }
+table.groups tr.grp:hover td { background: var(--green-wash); }
+table.groups tr.grp.open td { background: var(--green-wash); font-weight: 600; }
+table.groups tr.grp.open td:first-child, table.groups tr.det td:first-child { box-shadow: inset 3px 0 0 var(--green); }
+.disclose { display: inline-flex; align-items: baseline; gap: 8px; border: 0; background: none; padding: 0; font: inherit; font-weight: inherit; color: inherit; text-align: left; cursor: pointer; }
+.disclose .chev { flex: none; align-self: center; color: var(--green-ink); transition: transform .15s ease; }
+tr.open > td > .disclose .chev { transform: rotate(90deg); }
+table.groups tr.det.act { cursor: pointer; }
+table.groups tr.det.act:hover td { background: var(--green-wash); }
+table.groups tr.det.act td:first-child { padding-left: 36px; }
+table.groups tr.det.act td { font-size: 13.5px; background: #f3faf6; }
+table.groups tr.det.act.open td { font-weight: 600; }
+table.groups tr.det.ent td { font-size: 13px; background: #f3faf6; color: var(--tarmac); }
+table.groups tr.det.ent td:first-child { padding-left: 64px; }
+table.groups tr.det.ent .sub { display: block; }
+table.groups tr.det.ent .desc { display: block; overflow-wrap: anywhere; }
+table.groups tr.det.empty td { background: #f3faf6; color: var(--muted); font-size: 13.5px; padding-left: 36px; }
+@media (prefers-reduced-motion: reduce) { .disclose .chev { transition: none; } }
+
+/* ── Kolom aksi tabel pekerjaan ──────────────────────────────────────── */
+/* Aksi utama (Akhiri pekerjaan) satu baris penuh di atas; sisanya dua kolom rata, tombol berbahaya paling akhir. */
+table.t td:last-child:has(.row-acts) { width: 1%; white-space: nowrap; }
+.row-acts { display: grid; grid-template-columns: max-content; gap: 6px; justify-content: start; align-items: stretch; }
+.row-acts .btn { white-space: nowrap; }
+.row-acts .wide { grid-column: 1 / -1; }
+.acts-cols { display: grid; grid-template-columns: max-content max-content; gap: 6px; align-items: start; }
+.acts-col { display: grid; gap: 6px; }
+.row-acts .cnt { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--green-wash); color: var(--green-ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* ── Grafik jam per kelompok kegiatan (mengikuti grafik di Google Sheet): batang di kolom terakhir tabel ── */
+.glegend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 10px 18px 0; color: var(--muted); font-size: 13px; }
+.glegend .sw { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 2px; vertical-align: -1px; }
+.glegend .sw.abk { width: 3px; height: 14px; margin: 0 8px 0 4px; border-radius: 1px; vertical-align: -2px; }
+.head, .analyst { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+table.groups .gcol { width: 36%; min-width: 180px; vertical-align: middle; }
+table.groups td.gcol { padding-right: 18px; }
+.gtrack { position: relative; display: flex; height: 20px; background: #e3f0e8; border-radius: 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.gtrack .gs { display: block; height: 100%; }
+.gtrack .gs:first-child { border-radius: 2px 0 0 2px; }
+.gtrack .head, .glegend .head { background: #d32f2f; }
+.gtrack .analyst, .glegend .analyst { background: #1e6fd9; }
+.gtrack .gabk, .glegend .abk { background: var(--amber); }
+.gtrack .gabk { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; border-radius: 1px; box-shadow: 0 0 0 1px #fff; }
+table.groups tr.grp td { vertical-align: middle; }
+
+/* ── Mode presentasi (seluruh aplikasi) ─────────────────────────────────────────
+   Hanya tampilan: huruf dan grafik diperbesar, kontrol ubah/ekspor disembunyikan, halaman tetap digulir ke bawah.
+   Bilah atas tetap ada supaya bisa pindah halaman; hanya tombol keluar yang tersisa di kanan. */
+.present-toggle { background: transparent; color: #eaf1ef; border-color: #46636d; }
+.present-toggle[aria-pressed="true"] { background: var(--lime); color: var(--tarmac); border-color: var(--lime); font-weight: 700; }
+html[data-present] .who > :not(.present-toggle),
+html[data-present] .filters,
+html[data-present] .export-menu,
+html[data-present] .no-present,
+html[data-present] .acts,
+html[data-present] .btn.no-print,
+html[data-present] :is(td, th).no-print { display: none !important; }
+html[data-present] .page { zoom: 1.25; max-width: 1500px; }
+html[data-present] .page-head h1 { font-size: clamp(34px, 4vw, 52px); }
+html[data-present] .kpi .n { font-size: 56px; }
+html[data-present] .gtrack { height: 26px; }
+
+/* Tabel kelompok: satu baris per kelompok/kegiatan, rapat; hanya uraian pekerjaan yang boleh turun baris */
+table.groups th { padding: 8px 10px; }
+table.groups td { padding: 7px 10px; }
+table.groups tr.grp td:first-child, table.groups tr.det.act td:first-child { white-space: nowrap; }
+table.groups .gcol { width: 26%; min-width: 150px; }
+table.groups td.gcol { padding-right: 14px; }
+table.groups .gtrack { height: 16px; }
+html[data-present] table.groups .gtrack { height: 20px; }
+
+/* Garis bantu dan sumbu jam di kolom grafik */
+.gtrack { background-image: linear-gradient(to right, #b5d2c3 1px, transparent 1px); background-size: calc(100% / var(--n, 4)) 100%; background-repeat: repeat-x; }
+.gtrack .gs { position: relative; }
+.gaxis { position: relative; height: 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gaxis span { position: absolute; top: 3px; transform: translateX(-50%); white-space: nowrap; }
+.gaxis span:last-child { transform: translateX(-80%); }
+table.groups tfoot td { border-bottom: 0; padding-top: 0; padding-bottom: 6px; }
+.gtrack { box-shadow: inset -1px 0 0 #b5d2c3; }
+
+/* Keterangan warna kecil di bawah judul kolom "Grafik jam" */
+table.groups th.gcol { white-space: normal; vertical-align: bottom; }
+th.gcol .glegend { padding: 2px 0 0; gap: 0 10px; font-size: 11.5px; font-weight: 400; line-height: 1.3; }
+th.gcol .glegend .sw { width: 9px; height: 9px; margin-right: 4px; vertical-align: 0; }
+th.gcol .glegend .sw.abk { width: 3px; height: 11px; margin: 0 5px 0 2px; vertical-align: -1px; }
+th.gcol .glegend { flex-wrap: nowrap; white-space: nowrap; }
+
+/* Riwayat: bukti lebih dari satu dipadatkan jadi satu tombol, daftar lengkap di dialog */
+.links .links-btn { white-space: nowrap; }
+.links .links-btn .cnt { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 999px; background: var(--green-wash); color: var(--green-ink); font-size: 12px; line-height: 18px; text-align: center; }
+.links-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.links-list li { display: grid; gap: 1px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: var(--r); background: #fff; }
+.links-list a { font-weight: 600; }
+.links-list .sub { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }

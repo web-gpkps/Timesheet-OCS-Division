@@ -1,3 +1,5 @@
+import type { ProgressUpdate } from "./progress";
+
 export type Role = "head" | "admin" | "analyst";
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -66,6 +68,8 @@ export interface Entry {
   updatedAt: string;
   correctionReason: string;
   source: EntrySource;
+  /** Update progress dari kolom "Detail Progress", berurutan dari yang paling awal. */
+  progress: ProgressUpdate[];
 }
 
 export interface EntryView extends Entry {

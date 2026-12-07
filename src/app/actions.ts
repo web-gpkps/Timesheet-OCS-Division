@@ -17,15 +17,24 @@ import {
   type AdminResult,
 } from "@/data/admin";
 import {
+  addProgress,
   appendEvidenceLink,
+  attachProgressEvidence,
   createManualEntry,
   deleteEntry,
+  deleteProgress,
+  editProgress,
   finishEntry,
   startEntry,
   updateEntry,
 } from "@/data/entries";
+import { authorizeAgenda, resetAgenda, setAgendaStatus } from "@/data/jadwal";
 import { readMaster } from "@/data/master";
+import { setRutinDone } from "@/data/rutin";
+import { carryOverTertunda } from "@/data/tertunda";
 import { cancelTodo, createTodo } from "@/data/todos";
+import { validateProgress } from "@/domain/progress";
+import { AGENDA_STATUSES, type AgendaStatus } from "@/domain/jadwal";
 import { isManager } from "@/domain/access";
 import { ROLE_LABEL, type Role } from "@/domain/types";
 import {
@@ -57,7 +66,7 @@ async function guarded(work: () => Promise<ActionResult>): Promise<ActionResult>
     return await work();
   } catch (error) {
     console.error("Aksi gagal", error);
-    return failure("Gagal menyimpan ke Google Sheets. Coba lagi sebentar lagi; jika berulang, hubungi admin.");
+    return failure("Gagal menyimpan ke Database. Coba lagi sebentar lagi; jika berulang, hubungi admin.");
   }
 }
 
@@ -120,6 +129,72 @@ export async function finishAction(id: string, raw: unknown): Promise<ActionResu
     if (!parsed.ok) return parsed;
     const result = await finishEntry(user, id, parsed.value);
     if (!result.ok) return result;
+    if (result.value) await carryOverTertunda(id);
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+// ── Work: detail progress ─────────────────────────────────────────────────
+
+export async function addProgressAction(id: string, raw: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof id !== "string" || !id) return failure("Pekerjaan tidak valid.");
+  return guarded(async () => {
+    const parsed = validateProgress(raw);
+    if (!parsed.ok) return parsed;
+    const result = await addProgress(user, id, parsed.value);
+    if (!result.ok) return result;
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+export async function editProgressAction(id: string, at: string, raw: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof id !== "string" || !id || typeof at !== "string") return failure("Data tidak valid.");
+  return guarded(async () => {
+    const parsed = validateProgress(raw);
+    if (!parsed.ok) return parsed;
+    const result = await editProgress(user, id, at, parsed.value);
+    if (!result.ok) return result;
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+/** Evidence berupa link untuk satu update: masuk ke Bukti pekerjaan dulu, lalu ditautkan ke update itu. */
+export async function addProgressLinkAction(id: string, at: string, link: string): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof id !== "string" || typeof at !== "string" || typeof link !== "string") return failure("Data tidak valid.");
+  return guarded(async () => {
+    const saved = await appendEvidenceLink(user, id, link.slice(0, 2000));
+    if (!saved.ok) return saved;
+    const attached = await attachProgressEvidence(user, id, at, saved.value);
+    if (!attached.ok) return attached;
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+/** Dipakai setelah upload file ke Drive selesai (link-nya sudah masuk Bukti lewat rute upload). */
+export async function attachProgressEvidenceAction(id: string, at: string, url: string): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof id !== "string" || typeof at !== "string" || typeof url !== "string") return failure("Data tidak valid.");
+  return guarded(async () => {
+    const attached = await attachProgressEvidence(user, id, at, url.slice(0, 2000));
+    if (!attached.ok) return attached;
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+export async function deleteProgressAction(id: string, at: string): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof id !== "string" || !id || typeof at !== "string") return failure("Data tidak valid.");
+  return guarded(async () => {
+    const result = await deleteProgress(user, id, at);
+    if (!result.ok) return result;
     refresh();
     return { ok: true as const };
   });
@@ -135,6 +210,7 @@ export async function manualEntryAction(raw: unknown): Promise<ActionResult> {
     if (!parsed.ok) return parsed;
     const result = await createManualEntry(user, parsed.value);
     if (!result.ok) return result;
+    if (parsed.value.status === "Tertunda") await carryOverTertunda(result.value);
     refresh();
     return { ok: true as const };
   });
@@ -149,6 +225,7 @@ export async function updateEntryAction(id: string, raw: unknown): Promise<Actio
     if (!parsed.ok) return parsed;
     const result = await updateEntry(user, id, parsed.value);
     if (!result.ok) return result;
+    if (result.value) await carryOverTertunda(id);
     refresh();
     return { ok: true as const };
   });
@@ -196,6 +273,68 @@ export async function cancelTodoAction(id: string): Promise<ActionResult> {
   return guarded(async () => {
     const result = await cancelTodo(user, id);
     if (!result.ok) return failure(result.error);
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+// ── Agenda (tab Jadwal) ───────────────────────────────────────────────────
+
+export async function agendaStatusAction(id: string, status: string, link?: string): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof id !== "string" || typeof status !== "string") return failure("Data tidak valid.");
+  if (!AGENDA_STATUSES.includes(status as AgendaStatus)) return failure("Status tidak valid.");
+  const evidence = typeof link === "string" ? link.trim() : "";
+  if (evidence && !/^https?:\/\/\S+$/i.test(evidence)) return failure("Link bukti harus diawali http:// atau https://.", "link");
+  return guarded(async () => {
+    const result = await setAgendaStatus(user, id, status as AgendaStatus, { link: evidence.slice(0, 2000) || undefined });
+    if (!result.ok) return failure(result.error);
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+/** Salah pencet Mulai/Selesai/Tunda: agenda kembali Belum (timer berjalan dari agenda ini ikut dibatalkan). */
+export async function agendaResetAction(id: string): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof id !== "string") return failure("Data tidak valid.");
+  return guarded(async () => {
+    const result = await resetAgenda(user, id);
+    if (!result.ok) return failure(result.error);
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+/** Centang atau batalkan centang rutin Harian/Mingguan milik sendiri untuk periode berjalan (hari ini / pekan ini). */
+export async function rutinDoneAction(code: string, done: boolean): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof code !== "string" || !code || code.length > 20 || typeof done !== "boolean") return failure("Data tidak valid.");
+  return guarded(async () => {
+    const result = await setRutinDone(user, code, done);
+    if (!result.ok) return failure(result.error);
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+/** Mulai pekerjaan dari sebuah agenda: membuka entri berjam di Input Harian dan menandai agenda Berjalan. */
+export async function agendaStartAction(id: string): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof id !== "string") return failure("Data tidak valid.");
+  return guarded(async () => {
+    const auth = await authorizeAgenda(user, id);
+    if (!auth.ok) return failure(auth.error);
+    const master = await readMaster();
+    const activity = master.activities.find((a) => a.code === auth.agenda.code);
+    if (!activity) return failure(`Kegiatan berkode ${auth.agenda.code || "-"} tidak ada di tab Kegiatan.`);
+    const parsed = validateStart({ activity: activity.name, description: auth.agenda.title.slice(0, 500) }, master.activities);
+    if (!parsed.ok) return parsed;
+    const started = await startEntry(user, parsed.value);
+    if (!started.ok) return started;
+    if (auth.agenda.status === "Belum" || auth.agenda.status === "Tunda") {
+      await setAgendaStatus(user, id, "Berjalan");
+    }
     refresh();
     return { ok: true as const };
   });

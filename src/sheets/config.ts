@@ -12,9 +12,23 @@ export const TAB = {
   laporan: "Laporan Direksi",
   /** Added by this app. */
   todo: "To Do",
+  /** Agenda bertanggal 2027 (diisi scripts/import-jadwal.ts dari Rencana Kerja, Forum CX, dan jadwal KPI). */
+  jadwal: "Jadwal",
+  /** Centang selesai rutin Harian/Mingguan per orang per periode (tab baru, dibuat scripts/simulasi-agenda.ts atau setup-sheet). */
+  rutinSelesai: "Rutin Selesai",
   akun: "Akun",
   log: "Log Aktivitas",
 } as const;
+
+/** Kolom tab `Jadwal` (A…P). Skrip pengingat Apps Script membaca urutan yang sama. */
+export const JADWAL_HEADER = [
+  "ID", "Mulai", "Tenggat", "Kode", "Agenda", "Bab", "Sub kegiatan", "Output / Bukti",
+  "PIC (jabatan)", "Penanggung jawab", "Status", "Tanggal selesai", "Link evidence",
+  "Catatan", "Pengingat", "Sumber",
+] as const;
+
+/** Kolom tab `Rutin Selesai` (A…G). Satu baris = satu rutin pada satu periode untuk satu orang; Selesai pada kosong = dibatalkan. */
+export const RUTIN_HEADER = ["ID", "Kode", "Nama", "Frekuensi", "Periode", "Selesai pada", "Catatan"] as const;
 
 /** `Input Harian` data rows run 5 … 3004 (formulas are pre-filled across them). */
 export const INPUT_FIRST_ROW = 5;

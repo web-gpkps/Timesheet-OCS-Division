@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dailyGrid, holidaySet, monthReport, networkDays, yearGrid } from "../../src/domain/report";
+import { dailyGrid, groupDetails, holidaySet, monthReport, networkDays, yearGrid } from "../../src/domain/report";
 import type { EntryView, Holiday, Person } from "../../src/domain/types";
 
 const people: Person[] = [
@@ -17,7 +17,7 @@ function entry(over: Partial<EntryView>): EntryView {
   return {
     id: `e${n++}`, row: 5, date: "2027-01-04", name: "Meliza", activity: "A", description: "d",
     startSecs: 8 * 3600, endSecs: 10 * 3600, hours: 2, status: "Selesai", links: [], note: "",
-    startedAt: null, endedAt: null, updatedAt: "", correctionReason: "", source: "timer",
+    startedAt: null, endedAt: null, updatedAt: "", correctionReason: "", source: "timer", progress: [],
     jabatan: "Customer Service Analyst", code: "K01", group: "1. Pengelolaan keluhan & VoC (rutin)",
     kind: "Rencana kerja", running: false, ...over,
   };
@@ -79,4 +79,26 @@ test("yearly grid averages only months with data", () => {
   assert.equal(rows[0]!.total, 30);
   assert.equal(rows[0]!.average, 15);
   assert.equal(rows[0]!.months[0], 10);
+});
+
+test("groupDetails: per kegiatan and per pekerjaan, same rules and totals as the group table", () => {
+  const G1 = "1. Pengelolaan keluhan & VoC (rutin)";
+  const entries = [
+    entry({ activity: "Monitoring", hours: 2, description: "a" }),
+    entry({ activity: "Monitoring", date: "2027-01-06", hours: 1.5, description: "b" }),
+    entry({ activity: "Eskalasi", name: "Agatha", jabatan: "Customer Service Division Head (OCS)", hours: 3, description: "c" }),
+    entry({ activity: "Cuti", hours: 6, group: "0. Tidak bekerja", kind: "Tidak bekerja" }), // not work
+    entry({ activity: "Monitoring", hours: null, endSecs: null, status: "Proses", running: true }), // still running
+    entry({ activity: "Monitoring", date: "2027-02-01", hours: 9 }), // another month
+  ];
+  const d = groupDetails(entries, "2027-01-01", "2027-01-31");
+  assert.deepEqual(Object.keys(d), [G1]);
+  const acts = d[G1]!;
+  assert.deepEqual(acts.map((a) => [a.activity, a.head, a.analyst, a.total]), [["Eskalasi", 3, 0, 3], ["Monitoring", 0, 3.5, 3.5]].sort((x, y) => (y[3] as number) - (x[3] as number)));
+  assert.deepEqual(acts.find((a) => a.activity === "Monitoring")!.entries.map((e) => e.description), ["a", "b"]);
+  // The detail adds up to the group row in the table.
+  const r = monthReport(entries, people, new Set(), {}, [G1], "2027-01");
+  const g = r.groups[0]!;
+  assert.equal(acts.reduce((s, a) => s + a.head, 0), g.head);
+  assert.equal(acts.reduce((s, a) => s + a.analyst, 0), g.analyst);
 });
