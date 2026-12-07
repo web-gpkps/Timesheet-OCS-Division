@@ -1,11 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { ExportMenu } from "@/components/ExportMenu";
 import { readEntries, toViews } from "@/data/entries";
 import { readMaster } from "@/data/master";
 import { GroupHoursTable } from "@/components/GroupHoursTable";
-import { dailyGrid, groupDetails, holidaySet, monthEnd, monthReport, monthStart, yearGrid } from "@/domain/report";
+import { type DayRow, type PeriodPerson, dailyGrid, groupDetails, holidaySet, monthEnd, monthReport, monthStart, staffForPeriod, yearGrid } from "@/domain/report";
 import { requireManager } from "@/lib/auth";
+import { shortNames } from "@/lib/names";
 import {
   DAYS_SHORT_ID,
   MONTHS_SHORT_ID,
@@ -16,7 +18,6 @@ import {
 } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Rekap dan laporan" };
 
 type Search = Promise<{ tab?: string; bulan?: string; tahun?: string }>;
 const TABS = [
@@ -25,21 +26,38 @@ const TABS = [
   { key: "tahunan", label: "Rekap tahunan" },
 ] as const;
 
+// Judul dokumen membedakan tab, supaya pembaca layar dan riwayat peramban tahu tab mana yang terbuka.
+export async function generateMetadata({ searchParams }: { searchParams: Search }): Promise<Metadata> {
+  const { tab } = await searchParams;
+  return { title: `${(TABS.find((t) => t.key === tab) ?? TABS[0]).label} · Rekap dan laporan` };
+}
+
 const h = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("id-ID");
-const pct = (n: number | null): string => (n === null ? "—" : `${Math.round(n * 1000) / 10}%`);
+const pct = (n: number | null): string => (n === null ? "—" : `${(Math.round(n * 1000) / 10).toLocaleString("id-ID")}%`);
+
+const MIN_YEAR = 2020;
+const MAX_YEAR = 2100;
+// Parameter di luar jangkauan jatuh ke periode berjalan, bukan ke angka janggal (bulan 13, tahun 9999).
+const validMonth = (value: string | undefined): value is string => {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value ?? "");
+  return m !== null && Number(m[1]) >= MIN_YEAR && Number(m[1]) <= MAX_YEAR;
+};
+const validYear = (value: string | undefined): value is string =>
+  /^\d{4}$/.test(value ?? "") && Number(value) >= MIN_YEAR && Number(value) <= MAX_YEAR;
 
 export default async function ReportPage({ searchParams }: { searchParams: Search }) {
-  const user = await requireManager();
-  const query = await searchParams;
+  // Auth dan data berjalan bersamaan; redirect dari requireManager tetap menang karena Promise.all menolak lebih dulu.
+  const [user, query, master, entries] = await Promise.all([requireManager(), searchParams, readMaster(), readEntries()]);
   const now = jakartaNow();
   const tab = TABS.find((t) => t.key === query.tab)?.key ?? "laporan";
-  const month = /^\d{4}-\d{2}$/.test(query.bulan ?? "") ? query.bulan! : monthOf(now.date);
-  const year = /^\d{4}$/.test(query.tahun ?? "") ? Number(query.tahun) : Number(month.slice(0, 4));
+  const month = validMonth(query.bulan) ? query.bulan : monthOf(now.date);
+  const year = validYear(query.tahun) ? Number(query.tahun) : Number(month.slice(0, 4));
 
-  const [master, entries] = await Promise.all([readMaster(), readEntries()]);
   const views = toViews(entries, master.people, master.activities);
   const holidays = holidaySet(master.holidays);
-  const staff = master.people.filter((p) => p.active);
+  // Tiap tab memakai pegawai menurut periodenya sendiri: yang sudah nonaktif tetap ikut bila punya jam di periode itu.
+  const monthStaff = staffForPeriod(master.people, entries, month);
+  const yearStaff = staffForPeriod(master.people, entries, String(year));
   const [y, m] = month.split("-").map(Number);
 
   return (
@@ -54,7 +72,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Searc
 
       <nav className="tabs no-print" aria-label="Jenis laporan">
         {TABS.map((t) => (
-          <Link key={t.key} href={`/rekap?tab=${t.key}&bulan=${month}`} aria-current={tab === t.key ? "page" : undefined}>
+          <Link key={t.key} href={`/rekap?tab=${t.key}&bulan=${month}`} prefetch aria-current={tab === t.key ? "page" : undefined}>
             {t.label}
           </Link>
         ))}
@@ -64,25 +82,27 @@ export default async function ReportPage({ searchParams }: { searchParams: Searc
         <input type="hidden" name="tab" value={tab} />
         {tab === "tahunan" ? (
           <div className="field">
-            <label><span>Tahun</span><input type="number" name="tahun" defaultValue={year} min={2020} max={2100} /></label>
+            <label><span>Tahun</span><input type="number" name="tahun" defaultValue={year} min={MIN_YEAR} max={MAX_YEAR} /></label>
           </div>
         ) : (
           <div className="field">
-            <label><span>Bulan</span><input type="month" name="bulan" defaultValue={month} /></label>
+            <label><span>Bulan</span><input type="month" name="bulan" defaultValue={month} min={`${MIN_YEAR}-01`} max={`${MAX_YEAR}-12`} /></label>
           </div>
         )}
         <button className="btn">Tampilkan</button>
       </form>
 
-      {tab === "laporan" && <MonthlyReport month={month} title={`${monthName(m! - 1)} ${y}`} views={views} staff={staff} holidays={holidays} abk={master.abk} groups={master.groups} />}
-      {tab === "harian" && <DailyCompleteness month={month} title={`${monthName(m! - 1)} ${y}`} views={views} staff={staff} master={master} today={now.date} />}
-      {tab === "tahunan" && <YearTable year={year} views={views} staff={staff} />}
+      {tab === "laporan" && <MonthlyReport month={month} title={`${monthName(m! - 1)} ${y}`} views={views} staff={monthStaff} holidays={holidays} abk={master.abk} groups={master.groups} />}
+      {tab === "harian" && <DailyCompleteness month={month} title={`${monthName(m! - 1)} ${y}`} views={views} staff={monthStaff} master={master} today={now.date} />}
+      {tab === "tahunan" && <YearTable year={year} views={views} staff={yearStaff} />}
     </AppShell>
   );
 }
 
 type Views = ReturnType<typeof toViews>;
-type Staff = Awaited<ReturnType<typeof readMaster>>["people"];
+type Staff = PeriodPerson[];
+
+const INACTIVE = " (nonaktif)";
 
 function MonthlyReport({
   month, title, views, staff, holidays, abk, groups,
@@ -91,11 +111,15 @@ function MonthlyReport({
   abk: Record<string, number>; groups: string[];
 }) {
   const r = monthReport(views, staff, holidays, abk, groups, month);
+  const inactive = new Set(staff.filter((p) => p.inactive).map((p) => p.name));
   return (
     <div className="stack">
       <div>
         <h2 className="sign" style={{ fontSize: 28 }}>Laporan kinerja unit OCS, {title}</h2>
         <p className="note">Customer Service Division (OCS), Direktorat Operasi, PT Gapura Angkasa. Hari kerja bulan ini: {r.workdays} hari.</p>
+        {inactive.size > 0 && (
+          <p className="note">Pegawai nonaktif yang mencatat pekerjaan bulan ini tetap dihitung, supaya jam yang benar-benar terjadi tidak hilang dari laporan.</p>
+        )}
       </div>
 
       <div className="kpis">
@@ -108,15 +132,16 @@ function MonthlyReport({
 
       <section className="panel">
         <header><h2>Jam kerja per pegawai</h2></header>
-        <div className="scroll">
+        <div className="scroll" role="region" aria-label="Tabel jam kerja per pegawai">
           <table className="t">
+            <caption className="sr-only">Jam kerja per pegawai, {title}</caption>
             <thead>
               <tr><th>Nama</th><th className="num">Jam tercatat</th><th className="num">Jam efektif bulan</th><th className="num">Utilisasi</th><th className="num">Jam rencana kerja</th><th className="num">Jam di luar rencana</th><th className="num">Output selesai</th></tr>
             </thead>
             <tbody>
               {[...r.people, r.total].map((p, i, all) => (
                 <tr key={p.name} style={i === all.length - 1 ? { fontWeight: 700 } : undefined}>
-                  <td>{p.name}</td>
+                  <td>{p.name}{inactive.has(p.name) && <span className="sub">{INACTIVE}</span>}</td>
                   <td className="num">{h(p.recorded)}</td>
                   <td className="num">{h(p.effective)}</td>
                   <td className="num">{pct(p.utilisation)}</td>
@@ -135,40 +160,75 @@ function MonthlyReport({
   );
 }
 
+interface DayCell { cls: string; text: string; flag?: string }
+
+/**
+ * Isi satu sel Kelengkapan harian. Hari yang belum lewat tidak dinilai (hari ini baru lewat
+ * setelah tengah malam), dan pegawai nonaktif tidak dianggap kosong. Rumus ada di report.ts;
+ * di sini hanya cara menampilkannya.
+ */
+function dayCell(d: DayRow, p: PeriodPerson, today: string): DayCell {
+  const hours = d.hours[p.name] ?? 0;
+  if (!d.isWorkday) return { cls: "off", text: hours ? h(hours) : "" };
+  if (hours) {
+    const under = d.date < today && d.short.includes(p.name);
+    return under ? { cls: "short", text: h(hours), flag: "kurang" } : { cls: "", text: h(hours) };
+  }
+  if (d.date > today) return { cls: "", text: "" };
+  if (p.inactive) return { cls: "", text: "—" };
+  if (d.missing.includes(p.name)) return d.date === today ? { cls: "", text: "belum" } : { cls: "miss", text: "kosong" };
+  return { cls: "", text: "0" };
+}
+
 function DailyCompleteness({
   month, title, views, staff, master, today,
 }: {
   month: string; title: string; views: Views; staff: Staff;
   master: Awaited<ReturnType<typeof readMaster>>; today: string;
 }) {
-  const { days, totals } = dailyGrid(views, staff, master.holidays, month, today);
-  const missingCount = days.reduce((s, d) => s + d.missing.length, 0);
+  const skipMissing = new Set(staff.filter((p) => p.inactive).map((p) => p.name));
+  const { days, totals } = dailyGrid(views, staff, master.holidays, month, today, { skipMissing });
+  const cells = days.map((d) => staff.map((p) => dayCell(d, p, today)));
+  // Dihitung dari sel yang benar-benar merah, supaya angka di header sama dengan yang terlihat.
+  const missingCount = cells.reduce((s, row) => s + row.filter((c) => c.cls === "miss").length, 0);
+  const labels = shortNames(staff.map((p) => p.name));
   return (
     <section className="panel">
-      <header>
-        <h2>Kelengkapan pengisian, {title}</h2>
-        <span className="note">
-          {missingCount === 0 ? "Semua hari kerja terisi." : `${missingCount} hari kerja belum terisi (merah).`} Kuning: kurang dari jam efektif harian.
-        </span>
-      </header>
-      <div className="scroll">
+      <header><h2>Kelengkapan pengisian, {title}</h2></header>
+      <p className="note" style={{ padding: "10px 18px 12px" }}>
+        {missingCount === 0 ? "Semua hari kerja yang sudah lewat terisi." : `${missingCount} hari kerja belum terisi (merah, tertulis “kosong”).`}{" "}
+        Kuning: kurang dari jam efektif harian (tertulis “kurang”). Hari ini dan hari berikutnya belum dinilai.
+      </p>
+      <div className="scroll" role="region" aria-label="Tabel kelengkapan pengisian harian">
         <table className="t grid">
+          <caption className="sr-only">Jam kerja per pegawai per hari, {title}</caption>
           <thead>
-            <tr><th className="date">Tanggal</th>{staff.map((p) => <th key={p.name}>{p.name.split(" ")[0]}</th>)}</tr>
+            <tr>
+              <th className="date">Tanggal</th>
+              {staff.map((p) => (
+                <th key={p.name}>
+                  <span aria-hidden="true">{labels.get(p.name) ?? p.name}</span>
+                  <span className="sr-only">{p.name}</span>
+                  {p.inactive && <span className="sub">{INACTIVE}</span>}
+                </th>
+              ))}
+            </tr>
           </thead>
           <tbody>
-            {days.map((d) => {
+            {days.map((d, i) => {
               const day = Number(d.date.slice(8));
               return (
                 <tr key={d.date}>
-                  <td className="date" title={d.holiday ?? undefined}>
+                  <td className="date">
                     {DAYS_SHORT_ID[d.weekday]}, {day} {MONTHS_SHORT_ID[Number(d.date.slice(5, 7)) - 1]}
-                    {d.holiday && <span className="sub"> libur</span>}
+                    {d.holiday && <>{" "}<span className="sub hol">{d.holiday}</span></>}
                   </td>
-                  {staff.map((p) => {
-                    const cls = !d.isWorkday ? "off" : d.missing.includes(p.name) ? "miss" : d.short.includes(p.name) ? "short" : "";
-                    return <td key={p.name} className={cls}>{!d.isWorkday && !d.hours[p.name] ? "" : d.hours[p.name] ? h(d.hours[p.name]!) : d.missing.includes(p.name) ? "kosong" : "0"}</td>;
-                  })}
+                  {cells[i]!.map((c, j) => (
+                    <td key={staff[j]!.name} className={c.cls || undefined}>
+                      {c.text}
+                      {c.flag && <span className="flag">{c.flag}</span>}
+                    </td>
+                  ))}
                 </tr>
               );
             })}
@@ -185,11 +245,13 @@ function DailyCompleteness({
 
 function YearTable({ year, views, staff }: { year: number; views: Views; staff: Staff }) {
   const rows = yearGrid(views, staff, year);
+  const inactive = new Set(staff.filter((p) => p.inactive).map((p) => p.name));
   return (
     <section className="panel">
       <header><h2>Jam kerja per bulan, {year}</h2><span className="note">Rata-rata dihitung dari bulan yang berisi data.</span></header>
-      <div className="scroll">
+      <div className="scroll" role="region" aria-label="Tabel jam kerja per bulan">
         <table className="t grid">
+          <caption className="sr-only">Jam kerja per pegawai per bulan, {year}</caption>
           <thead>
             <tr>
               <th className="date">Nama</th>
@@ -200,7 +262,7 @@ function YearTable({ year, views, staff }: { year: number; views: Views; staff: 
           <tbody>
             {rows.map((r) => (
               <tr key={r.name}>
-                <td className="date">{r.name}</td>
+                <td className="date">{r.name}{inactive.has(r.name) && <span className="sub">{INACTIVE}</span>}</td>
                 {r.months.map((v, i) => <td key={i}>{v ? h(v) : "·"}</td>)}
                 <td style={{ fontWeight: 700 }}>{h(r.total)}</td>
                 <td>{r.average === null ? "—" : h(r.average)}</td>

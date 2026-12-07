@@ -23,14 +23,17 @@ export interface HistoryData {
 }
 
 /**
- * Daftar Riwayat sesuai filter (bulan, nama, status) dan hak lihat pengguna.
+ * Daftar Riwayat sesuai filter (bulan, nama, status) dan hak lihat pengguna, dari data yang sudah dibaca.
  * Dipakai bersama oleh halaman Riwayat dan unduhan Excel agar isinya selalu sama.
  */
-export async function loadHistory(user: SessionUser, query: HistoryQuery): Promise<HistoryData> {
+export function filterHistory(
+  user: SessionUser,
+  query: HistoryQuery,
+  master: MasterData,
+  entries: Awaited<ReturnType<typeof readEntries>>,
+): HistoryData {
   const now = jakartaNow();
   const month = /^\d{4}-\d{2}$/.test(query.bulan ?? "") ? query.bulan! : monthOf(now.date);
-
-  const [master, entries] = await Promise.all([readMaster(), readEntries()]);
   const people = visiblePeople(user, master.people);
   const names = new Set(people.map((p) => p.name));
   const person = query.nama && names.has(query.nama) ? query.nama : "";
@@ -43,4 +46,10 @@ export async function loadHistory(user: SessionUser, query: HistoryQuery): Promi
     .sort((a, b) => b.date.localeCompare(a.date) || (b.startSecs ?? 0) - (a.startSecs ?? 0));
 
   return { month, person, status, master, people, rows, today: now.date };
+}
+
+/** Membaca master dan entri lalu menyaring (dipakai unduhan Excel). */
+export async function loadHistory(user: SessionUser, query: HistoryQuery): Promise<HistoryData> {
+  const [master, entries] = await Promise.all([readMaster(), readEntries()]);
+  return filterHistory(user, query, master, entries);
 }

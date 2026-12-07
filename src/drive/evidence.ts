@@ -152,7 +152,7 @@ export async function startEvidenceUploadSession(
   } catch (error) {
     throw driveFriendlyError(error);
   }
-  if (!response.ok) throw await driveResponseError(response);
+  if (!response.ok) throw await driveResponseError(response, { opensFolder: true });
   const sessionUrl = response.headers.get("location");
   if (!sessionUrl) throw new Error("Database tidak mengembalikan alamat sesi upload.");
   return { sessionUrl, nonce, fileName, mimeType };
@@ -365,8 +365,20 @@ function driveFriendlyError(error: unknown): Error {
   return error instanceof Error ? error : new Error(message);
 }
 
-async function driveResponseError(response: Response): Promise<Error> {
+async function driveResponseError(response: Response, context: { opensFolder?: boolean } = {}): Promise<Error> {
   const body = await response.text();
+  // The folder exists but the OAuth account cannot reach it (Drive answers 404 for both
+  // "missing" and "not shared with you"): usually authorize-drive was run as the wrong account.
+  if (
+    context.opensFolder &&
+    (response.status === 404 ||
+    (response.status === 403 && /insufficient(File)?Permissions/i.test(body)))
+  ) {
+    console.error(`Database ${response.status}: ${body.slice(0, 500)}`);
+    return new Error(
+      "Akun Database yang diotorisasi tidak punya akses ke folder evidence. Admin perlu menjalankan ulang npm run authorize-drive sebagai pemilik folder, lalu memperbarui GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN dan redeploy.",
+    );
+  }
   return driveFriendlyError(
     new Error(`Database menolak upload (${response.status}): ${body.slice(0, 500)}`),
   );

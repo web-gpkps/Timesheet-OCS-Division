@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dailyGrid, groupDetails, holidaySet, monthReport, networkDays, yearGrid } from "../../src/domain/report";
+import { dailyGrid, groupDetails, holidaySet, monthReport, networkDays, staffForPeriod, yearGrid } from "../../src/domain/report";
 import type { EntryView, Holiday, Person } from "../../src/domain/types";
 
 const people: Person[] = [
@@ -101,4 +101,42 @@ test("groupDetails: per kegiatan and per pekerjaan, same rules and totals as the
   const g = r.groups[0]!;
   assert.equal(acts.reduce((s, a) => s + a.head, 0), g.head);
   assert.equal(acts.reduce((s, a) => s + a.analyst, 0), g.analyst);
+});
+
+const leaver: Person = { name: "Budi", jabatan: "Customer Service Analyst", hoursPerDay: 6, role: "analyst", active: false, hasPin: true, mustChangePin: false, row: 7 };
+const everyone = [...people, leaver, { ...leaver, name: "", row: 8 }];
+
+test("R03: staffForPeriod keeps active people and inactive ones who have entries in the period", () => {
+  const entries = [
+    entry({ name: "Budi", date: "2027-01-06", hours: 4 }),
+    entry({ name: "Budi", date: "2027-03-02", hours: 1 }),
+  ];
+  const january = staffForPeriod(everyone, entries, "2027-01");
+  assert.deepEqual(january.map((p) => [p.name, p.inactive]), [["Agatha", false], ["Meliza", false], ["Budi", true]]);
+  // A month where the leaver recorded nothing: they drop out of that month's report.
+  assert.deepEqual(staffForPeriod(everyone, entries, "2027-02").map((p) => p.name), ["Agatha", "Meliza"]);
+  // A year period matches any month in it; another year does not.
+  assert.deepEqual(staffForPeriod(everyone, entries, "2027").map((p) => p.name), ["Agatha", "Meliza", "Budi"]);
+  assert.deepEqual(staffForPeriod(everyone, entries, "2026").map((p) => p.name), ["Agatha", "Meliza"]);
+});
+
+test("R03: the result feeds the report functions directly, so the leaver's hours are counted", () => {
+  const entries = [entry({ name: "Budi", date: "2027-01-06", hours: 4 })];
+  const staff = staffForPeriod(everyone, entries, "2027-01");
+  const r = monthReport(entries, staff, new Set(), {}, [], "2027-01");
+  assert.equal(r.people.find((p) => p.name === "Budi")?.recorded, 4);
+  assert.equal(r.total.recorded, 4);
+  assert.equal(yearGrid(entries, staff, 2027).find((p) => p.name === "Budi")?.total, 4);
+});
+
+test("R03: dailyGrid can skip 'missing' for inactive people without changing the default", () => {
+  const entries = [entry({ name: "Budi", date: "2027-01-04", hours: 6 })];
+  const staff = staffForPeriod(everyone, entries, "2027-01");
+  const old = dailyGrid(entries, staff, [], "2027-01", "2027-01-08");
+  assert.deepEqual(old.days.find((d) => d.date === "2027-01-05")!.missing, ["Agatha", "Meliza", "Budi"]);
+  const skip = new Set(staff.filter((p) => p.inactive).map((p) => p.name));
+  const next = dailyGrid(entries, staff, [], "2027-01", "2027-01-08", { skipMissing: skip });
+  assert.deepEqual(next.days.find((d) => d.date === "2027-01-05")!.missing, ["Agatha", "Meliza"]);
+  // Hours still count for the leaver.
+  assert.equal(next.totals.Budi, 6);
 });

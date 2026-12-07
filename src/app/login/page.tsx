@@ -33,7 +33,7 @@ export default async function LoginPage() {
         </div>
         <span className="rwy" aria-hidden />
       </section>
-      <section className="gate-form">
+      <main className="gate-form">
         {unavailable ? (
           <div className="banner bad" role="alert">
             Data belum bisa dimuat dari Database. Muat ulang halaman sebentar lagi; jika tetap gagal,
@@ -44,9 +44,12 @@ export default async function LoginPage() {
             Belum ada akun yang bisa masuk. Jalankan <code>npm run setup-sheet</code> untuk membuat akun awal.
           </div>
         ) : (
-          <LoginForm names={names} />
+          <div className="gate-box">
+            <LoginForm names={names} />
+            <p className="note gate-hint">Kata sandi minimal 6 karakter. Tombol Masuk aktif setelah kata sandi terisi.</p>
+          </div>
         )}
-      </section>
+      </main>
     </div>
   );
 }

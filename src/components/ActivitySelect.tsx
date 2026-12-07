@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ComponentProps } from "react";
 
 export interface ActivityOption {
   name: string;
@@ -28,16 +28,15 @@ export function ActivitySelect({
   value,
   onChange,
   options,
-  id,
   plans,
   onPickPlan,
   onAddCustom,
   display,
+  ...rest
 }: {
   value: string;
   onChange: (value: string) => void;
   options: readonly ActivityOption[];
-  id?: string;
   /** Rencana kerja di luar agenda yang belum dimulai; tampil sebagai kelompok pertama. */
   plans?: readonly PlanOption[];
   onPickPlan?: (plan: PlanOption) => void;
@@ -45,7 +44,7 @@ export function ActivitySelect({
   onAddCustom?: (title: string) => void;
   /** Teks yang ditampilkan di kolom bila berbeda dari `value` (mis. judul rencana buatan sendiri). */
   display?: string;
-}) {
+} & Omit<ComponentProps<"input">, "value" | "onChange" | "children" | "role" | "type">) {
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -106,7 +105,7 @@ export function ActivitySelect({
   return (
     <div className="combo">
       <input
-        id={id}
+        {...rest}
         role="combobox"
         aria-expanded={open}
         aria-controls={`${listId}-list`}

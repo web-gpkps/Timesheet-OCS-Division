@@ -13,6 +13,8 @@ const roundSec = (n: number): number => Math.round(n * 3600) / 3600;
 /** `exact`: pembulatan ke detik (untuk berkas unduhan), bukan ke 2 desimal jam seperti rumus di Sheet. */
 export interface ReportOptions {
   exact?: boolean;
+  /** Orang yang tidak diharapkan mengisi (akun nonaktif): tidak ditandai "kosong". */
+  skipMissing?: ReadonlySet<string>;
 }
 
 /** Mon–Fri days in `[from, to]` that are not holidays — Excel's NETWORKDAYS. */
@@ -232,6 +234,25 @@ export function monthReport(
   return { month, ...rangeReport(entries, people, holidays, abk, groups, monthStart(month), monthEnd(month)) };
 }
 
+/** A person in a report period, flagged when their account is switched off. */
+export type PeriodPerson = Person & { inactive: boolean };
+
+/**
+ * Who a report for `period` (`YYYY-MM` or `YYYY`) is about: everyone active, plus anyone
+ * switched off since who still recorded work in it, so historical hours stay in the
+ * totals. The result can be passed straight to `monthReport`, `dailyGrid` and `yearGrid`.
+ */
+export function staffForPeriod(
+  people: readonly Person[],
+  entries: readonly { name: string; date: string }[],
+  period: string,
+): PeriodPerson[] {
+  const recorded = new Set(entries.filter((e) => e.date.startsWith(period)).map((e) => e.name));
+  return people
+    .filter((p) => p.name && (p.active || recorded.has(p.name)))
+    .map((p) => ({ ...p, inactive: !p.active }));
+}
+
 export interface DayRow {
   date: string;
   weekday: number;
@@ -251,8 +272,9 @@ export function dailyGrid(
   holidays: readonly Holiday[],
   month: string,
   today: string,
+  options: ReportOptions = {},
 ): { days: DayRow[]; totals: Record<string, number> } {
-  return dailyRange(entries, people, holidays, monthStart(month), monthEnd(month), today);
+  return dailyRange(entries, people, holidays, monthStart(month), monthEnd(month), today, options);
 }
 
 /** Jam per hari per orang untuk rentang tanggal; hari kerja yang kosong ditandai bila sudah lewat. */
@@ -285,8 +307,10 @@ export function dailyRange(
       totals[p.name] = round2(totals[p.name]! + h);
       // Leave/sick counts as "filled in", unlike the workbook, which paints it red.
       if (isWorkday && date <= today) {
-        if (own.length === 0) missing.push(p.name);
-        else if (h > 0 && h < p.hoursPerDay) short.push(p.name);
+        if (own.length === 0) {
+          // Inactive people are not expected to fill in the day.
+          if (!options.skipMissing?.has(p.name)) missing.push(p.name);
+        } else if (h > 0 && h < p.hoursPerDay) short.push(p.name);
       }
     }
     days.push({ date, weekday, holiday, isWorkday, hours, missing, short });

@@ -3,6 +3,7 @@ import { logoutAction } from "@/app/actions";
 import { isAdmin, isManager } from "@/domain/access";
 import { ROLE_LABEL, type SessionUser } from "@/domain/types";
 import { PresentToggle } from "./PresentToggle";
+import { StaleMarker } from "./StaleMarker";
 
 type Tab = "today" | "history" | "report" | "settings";
 
@@ -13,7 +14,8 @@ export function AppShell({
   children,
 }: {
   user: SessionUser;
-  active: Tab;
+  /** Kosong untuk halaman yang bukan salah satu menu (mis. ganti kata sandi). */
+  active?: Tab;
   children: React.ReactNode;
 }) {
   const manager = isManager(user.role);
@@ -33,7 +35,7 @@ export function AppShell({
         </Link>
         <nav className="nav" aria-label="Menu utama">
           {tabs.filter((t) => t.show).map((t) => (
-            <Link key={t.key} href={t.href} aria-current={active === t.key ? "page" : undefined}>
+            <Link key={t.key} href={t.href} prefetch aria-current={active === t.key ? "page" : undefined}>
               {t.label}
             </Link>
           ))}
@@ -44,17 +46,20 @@ export function AppShell({
             {user.name}
             <small>{ROLE_LABEL[user.role]}</small>
           </span>
-          <Link href="/ganti-pin" className="btn small" style={{ background: "transparent", color: "#eaf1ef", borderColor: "#46636d" }}>
+          <Link href="/ganti-pin" className="btn small ghost">
             Ganti kata sandi
           </Link>
           <form action={logoutAction}>
-            <button className="btn small" style={{ background: "transparent", color: "#eaf1ef", borderColor: "#46636d" }}>
+            <button className="btn small ghost">
               Keluar
             </button>
           </form>
         </div>
       </header>
-      <main className="page">{children}</main>
+      <main className="page">
+        {children}
+        <StaleMarker />
+      </main>
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { ENTRY_STATUSES, type Activity, type EntryStatus } from "./types";
-import { durationHours, isIsoDate, parseClock } from "@/lib/time";
+import { addDays, durationHours, formatClock, formatHours, isIsoDate, parseClock } from "@/lib/time";
 
 export type FieldErrors = Record<string, string>;
 export type Validated<T> = { ok: true; value: T } | { ok: false; errors: FieldErrors };
@@ -9,6 +9,10 @@ export const MAX_NOTE = 500;
 export const MAX_REASON = 300;
 /** Longer than any plausible single task; catches a swapped AM/PM. */
 export const MAX_TASK_HOURS = 14;
+/** Earliest date an entry may carry; stops 1900-style typos from reaching the sheet. */
+export const MIN_ENTRY_DATE = "2020-01-01";
+/** How far ahead a plan may be dated. */
+export const MAX_PLAN_DAYS_AHEAD = 60;
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -108,6 +112,7 @@ export function validateEntry(
   const date = str(raw.date);
   if (!isIsoDate(date)) errors.date = "Tanggal tidak valid.";
   else if (date > today) errors.date = "Tanggal tidak boleh di masa depan.";
+  else if (date < MIN_ENTRY_DATE) errors.date = "Tanggal tidak boleh sebelum 1 Januari 2020.";
 
   const activity = str(raw.activity);
   checkActivity(activity, activities, errors);
@@ -135,12 +140,17 @@ export function validateEntry(
   if (start !== null && end !== null) {
     if (start === end) errors.end = "Jam selesai sama dengan jam mulai.";
     else if (durationHours(start, end) > MAX_TASK_HOURS) {
-      errors.end = `Durasi lebih dari ${MAX_TASK_HOURS} jam. Periksa jam mulai dan selesai.`;
+      const hours = durationHours(start, end);
+      errors.end =
+        end < start
+          ? `Jam selesai (${formatClock(end)}) lebih awal dari jam mulai (${formatClock(start)}), jadi dihitung melewati tengah malam (${formatHours(hours)}), lebih dari ${MAX_TASK_HOURS} jam. Periksa jam mulai dan selesai.`
+          : `Durasi lebih dari ${MAX_TASK_HOURS} jam. Periksa jam mulai dan selesai.`;
     }
   }
 
   const note = str(raw.note);
   if (note.length > MAX_NOTE) errors.note = `Catatan maksimal ${MAX_NOTE} karakter.`;
+  else if (status === "Tertunda" && !note) errors.note = "Tulis kendala yang membuat pekerjaan tertunda.";
   const reason = str(raw.reason);
   if (!reason) errors.reason = "Alasan wajib diisi agar perubahan bisa dipertanggungjawabkan.";
   else if (reason.length > MAX_REASON) errors.reason = `Alasan maksimal ${MAX_REASON} karakter.`;
@@ -162,7 +172,7 @@ export function validateEntry(
   };
 }
 
-/** Two clock intervals on the same day overlap (touching ends do not). */
+/** Two intervals on one number line overlap (touching ends do not). */
 export function intervalsOverlap(
   aStart: number,
   aEnd: number,
@@ -187,6 +197,12 @@ export function validateTodo(
   if (!isRecord(raw)) return { ok: false, errors: { form: "Data tidak valid." } };
   const date = str(raw.date) || today;
   if (!isIsoDate(date)) errors.date = "Tanggal tidak valid.";
+  else if (date < today) {
+    errors.date =
+      "Tanggal rencana tidak boleh sebelum hari ini. Bila halaman ini terbuka sejak kemarin, muat ulang halaman dulu.";
+  } else if (date > addDays(today, MAX_PLAN_DAYS_AHEAD)) {
+    errors.date = `Tanggal rencana maksimal ${MAX_PLAN_DAYS_AHEAD} hari ke depan.`;
+  }
   const activity = str(raw.activity);
   checkActivity(activity, activities, errors);
   const description = str(raw.description);

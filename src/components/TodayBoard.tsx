@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Routine } from "@/domain/jadwal";
 import type { ActivityOption } from "./ActivitySelect";
 import { AgendaPanel, type AgendaItem, type RoutineHistoryItem } from "./AgendaPanel";
+import { DayWatch } from "./DayWatch";
 import { EntriesTable } from "./EntriesTable";
 import type { EntryRow } from "./EntryDialogs";
 import { Ribbon, type RibbonLane } from "./Ribbon";
@@ -49,6 +50,7 @@ export function TodayBoard({
 
   return (
     <div className="stack">
+      <DayWatch serverEpoch={serverEpoch} today={today} />
       <div className="cols">
         <TimerPanel
           running={running}
@@ -65,7 +67,7 @@ export function TodayBoard({
               <h2>Garis waktu hari ini</h2>
               <span className="note">{showPerson ? "Seluruh tim yang bisa Anda lihat" : "Pekerjaan Anda"}</span>
             </header>
-            <Ribbon lanes={lanes} serverEpoch={serverEpoch} isToday />
+            <Ribbon lanes={lanes} serverEpoch={serverEpoch} isToday viewerName={viewerName} />
           </section>
           {summary}
         </div>

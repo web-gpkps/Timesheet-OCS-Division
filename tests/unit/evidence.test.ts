@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  checkEvidenceLink,
   evidenceFileName,
+  linkCellError,
+  MAX_LINK_CELL,
+  MAX_LINKS_PER_ENTRY,
   matchesEvidenceSignature,
   safeUrl,
   splitLinks,
@@ -70,4 +74,43 @@ test("memory sheet writes only the cells it is given and trims blanks on read", 
   assert.deepEqual(await t.readRange("'Input Harian'!A5:U3004"), []);
   await t.appendRows("Log", [["a"], ["b"]]);
   assert.deepEqual(await t.readRange("Log!A1:A"), [["a"], ["b"]]);
+});
+
+test("R19: a link over 2000 characters is refused as a link error, never cut short", () => {
+  const base = "https://example.com/";
+  const exact = base + "a".repeat(2000 - base.length);
+  const ok = checkEvidenceLink(exact);
+  assert.equal(ok.ok, true);
+  if (ok.ok) assert.equal(ok.value, exact);
+  const tooLong = checkEvidenceLink(exact + "a");
+  assert.equal(tooLong.ok, false);
+  if (!tooLong.ok) assert.match(tooLong.error, /2000/);
+  assert.equal(checkEvidenceLink("ftp://example.com/x").ok, false);
+  assert.equal(checkEvidenceLink("bukan link").ok, false);
+  const padded = checkEvidenceLink("  https://example.com/a  ");
+  assert.equal(padded.ok && padded.value, "https://example.com/a");
+});
+
+test("S1-01: the length limit applies to the stored (percent-encoded) link, not to what was typed", () => {
+  const typed = "https://example.com/" + "é".repeat(1900);
+  assert.ok(typed.length <= 2000);
+  const checked = checkEvidenceLink(typed);
+  assert.equal(checked.ok, false);
+  if (!checked.ok) assert.match(checked.error, /2000/);
+  const short = checkEvidenceLink("https://example.com/é");
+  assert.equal(short.ok && short.value, "https://example.com/%C3%A9");
+});
+
+test("S1-01: an entry's evidence cell stays under the Sheets cell limit", () => {
+  const link = (i: number) => `https://example.com/${i}`;
+  const nineteen = Array.from({ length: MAX_LINKS_PER_ENTRY - 1 }, (_, i) => link(i));
+  assert.equal(linkCellError(nineteen, link(99)), null);
+  const twenty = [...nineteen, link(19)];
+  assert.match(linkCellError(twenty, link(99)) ?? "", /20/);
+  assert.equal(linkCellError(twenty, link(3)), null, "a link already there is not a new one");
+  const huge = ["https://example.com/" + "a".repeat(MAX_LINK_CELL)];
+  assert.match(linkCellError(huge, link(1)) ?? "", /penuh/);
+  const longest = "https://example.com/" + "a".repeat(2000 - 20);
+  const fullCell = Array.from({ length: MAX_LINKS_PER_ENTRY }, () => longest).join("\n");
+  assert.ok(fullCell.length <= MAX_LINK_CELL, "20 links of maximum length fit the cell");
 });

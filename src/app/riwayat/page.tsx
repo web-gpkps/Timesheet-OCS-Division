@@ -1,11 +1,13 @@
 import { AppShell } from "@/components/AppShell";
 import { HistoryBoard } from "@/components/HistoryBoard";
+import { readEntries } from "@/data/entries";
+import { readMaster } from "@/data/master";
 import { isAdmin, isManager } from "@/domain/access";
 import { ENTRY_STATUSES } from "@/domain/types";
 import { toEntryRow } from "@/domain/to-row";
 import { requireUser } from "@/lib/auth";
 import { formatHours } from "@/lib/time";
-import { loadHistory } from "./data";
+import { filterHistory } from "./data";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Riwayat" };
@@ -13,9 +15,9 @@ export const metadata = { title: "Riwayat" };
 type Search = Promise<{ bulan?: string; nama?: string; status?: string }>;
 
 export default async function HistoryPage({ searchParams }: { searchParams: Search }) {
-  const user = await requireUser();
-  const query = await searchParams;
-  const { month, person, status, master, people, rows, today } = await loadHistory(user, query);
+  // Auth dan pembacaan data berjalan bersamaan; redirect requireUser tetap berlaku sebelum apa pun dirender.
+  const [user, query, master, entries] = await Promise.all([requireUser(), searchParams, readMaster(), readEntries()]);
+  const { month, person, status, people, rows, today } = filterHistory(user, query, master, entries);
 
   const hours = rows
     .filter((e) => e.hours !== null && e.kind !== "Tidak bekerja")
@@ -30,7 +32,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Sear
             {isManager(user.role)
               ? isAdmin(user.role)
                 ? "Seluruh pekerjaan tim."
-                : "Seluruh pekerjaan tim (hanya lihat). Anda hanya bisa mengubah milik sendiri."
+                : "Seluruh pekerjaan tim. Anda bisa mengubah pekerjaan Anda sendiri."
               : "Pekerjaan Anda dan sesama Analyst. Anda hanya bisa mengubah milik sendiri."}
           </p>
         </div>

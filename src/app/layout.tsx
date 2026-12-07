@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Big_Shoulders, Schibsted_Grotesk } from "next/font/google";
+import { ToastHost } from "@/components/Toast";
 import "./globals.css";
 
 const ui = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-schibsted", display: "swap" });
@@ -20,7 +21,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Pulihkan Mode presentasi sebelum halaman digambar, supaya tidak berkedip saat pindah halaman. */}
         <script dangerouslySetInnerHTML={{ __html: "try{if(sessionStorage.getItem('ocs-present')==='1')document.documentElement.dataset.present='on'}catch(e){}" }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <ToastHost>{children}</ToastHost>
+      </body>
     </html>
   );
 }

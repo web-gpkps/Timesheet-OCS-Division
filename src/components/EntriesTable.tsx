@@ -1,11 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatClock, formatDateShort, formatHours } from "@/lib/time";
+import { formatDateShort, formatHours } from "@/lib/time";
 import type { ActivityOption } from "./ActivitySelect";
 import { Dialog } from "./Dialog";
 import { ProgressDialog, ProgressMini } from "./ProgressLog";
-import { DeleteEntryDialog, EntryEditor, EvidenceDialog, type EntryRow } from "./EntryDialogs";
+import {
+  DeleteEntryDialog,
+  EntryEditor,
+  EvidenceDialog,
+  entryTimeRange,
+  evidenceLabels,
+  type EntryRow,
+  type EvidenceLabelKind,
+} from "./EntryDialogs";
 
 /** Entries as a table, with correct / evidence / delete for the rows the viewer may change. */
 export function EntriesTable({
@@ -49,13 +57,24 @@ export function EntriesTable({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [progressId, setProgressId] = useState<string | null>(null);
   const [linksId, setLinksId] = useState<string | null>(null);
+  // Links this browser just uploaded, until the server's data includes them.
+  const [uploadedLinks, setUploadedLinks] = useState<Record<string, string[]>>({});
+  const [uploadedKinds, setUploadedKinds] = useState<Record<string, EvidenceLabelKind>>({});
 
   useEffect(() => {
     if (requestEdit) setEditingId(requestEdit.id);
   }, [requestEdit]);
 
-  const byId = (id: string | null) => entries.find((e) => e.id === id) ?? null;
+  const rows = entries.map((e) => {
+    const extra = (uploadedLinks[e.id] ?? []).filter((l) => !e.links.includes(l));
+    return extra.length === 0 ? e : { ...e, links: [...e.links, ...extra] };
+  });
+  const byId = (id: string | null) => rows.find((e) => e.id === id) ?? null;
   const canChange = (e: EntryRow) => canEditAll || e.name === viewerName;
+  const tableName = showDate ? "Tabel riwayat pekerjaan" : "Tabel pekerjaan hari ini";
+  // Nama aksesibel tombol/tautan: label yang terlihat di depan, lalu pekerjaan mana (sama untuk semua baris Riwayat).
+  const rowContext = (e: EntryRow) =>
+    [e.activity, showDate ? formatDateShort(e.date) : "", entryTimeRange(e), showPerson ? e.name : ""].filter(Boolean).join(", ");
 
   return (
     <>
@@ -64,14 +83,15 @@ export function EntriesTable({
           <button className="btn small" onClick={() => setCreating(true)}>Isi pekerjaan terlewat</button>
         </div>
       )}
-      {entries.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="empty">
           <b>{emptyTitle}</b>
           {emptyHint}
         </div>
       ) : (
-        <div className="scroll">
-          <table className="t">
+        <div className="scroll" role="region" aria-label={tableName} tabIndex={0}>
+          <table className="t cards">
+            <caption className="sr-only">{tableName}</caption>
             <thead>
               <tr>
                 {showDate && <th>Tanggal</th>}
@@ -85,16 +105,12 @@ export function EntriesTable({
               </tr>
             </thead>
             <tbody>
-              {entries.map((e) => (
+              {rows.map((e) => (
                 <tr key={e.id} className={e.running ? "running" : dimDone && e.status === "Selesai" ? "done" : undefined}>
-                  {showDate && <td>{formatDateShort(e.date)}</td>}
-                  {showPerson && <td>{e.name}</td>}
-                  <td style={{ whiteSpace: "nowrap" }}>
-                    {e.startSecs !== null ? formatClock(e.startSecs) : "—"}
-                    {"–"}
-                    {e.endSecs !== null ? formatClock(e.endSecs) : e.running ? "berjalan" : "—"}
-                  </td>
-                  <td className="clip">
+                  {showDate && <td data-label="Tanggal">{formatDateShort(e.date)}</td>}
+                  {showPerson && <td data-label="Nama">{e.name}</td>}
+                  <td data-label="Jam" className="tnum">{entryTimeRange(e)}</td>
+                  <td data-label="Pekerjaan" className="clip">
                     <b style={{ fontWeight: 600 }}>{e.activity}</b>
                     <div>{e.description}</div>
                     <ProgressMini items={e.progress} />
@@ -106,40 +122,48 @@ export function EntriesTable({
                       <div className="sub" title={e.updatedAt}>Diisi manual: {e.correctionReason}</div>
                     )}
                   </td>
-                  <td className="num">{e.hours === null ? "—" : formatHours(e.hours)}</td>
-                  <td><span className={`mark ${e.status.toLowerCase()}`}>{e.status}</span></td>
-                  <td className="links">
+                  <td data-label="Durasi" className="num">{e.hours === null ? "—" : formatHours(e.hours)}</td>
+                  <td data-label="Status"><span className={`mark ${e.status.toLowerCase()}`}>{e.status}</span></td>
+                  <td data-label="Bukti" className="links">
                     {e.links.length === 0 ? (
                       <span className="sub">Belum ada</span>
                     ) : e.links.length === 1 ? (
-                      <a href={e.links[0]} target="_blank" rel="noopener noreferrer">Bukti</a>
+                      <a href={e.links[0]} target="_blank" rel="noopener noreferrer" aria-label={`${evidenceLabels(e.links, uploadedKinds)[0]}, ${rowContext(e)}`}>
+                        {evidenceLabels(e.links, uploadedKinds)[0]}
+                      </a>
                     ) : (
-                      <button type="button" className="btn small links-btn" onClick={() => setLinksId(e.id)} title="Lihat semua bukti">
+                      <button
+                        type="button"
+                        className="btn small links-btn"
+                        aria-label={`${e.links.length} bukti, ${rowContext(e)}`}
+                        onClick={() => setLinksId(e.id)}
+                        title="Lihat semua bukti"
+                      >
                         Bukti <span className="cnt">{e.links.length}</span>
                       </button>
                     )}
                   </td>
-                  <td className="no-print">
+                  <td className="act no-print">
                     <div className="row-acts">
                       {canChange(e) && onFinish && e.running && e.name === viewerName && e.date === today && (
-                        <button className="btn small stop wide" onClick={() => onFinish(e.id)}>Akhiri pekerjaan</button>
+                        <button className="btn small stop wide" aria-label={`Akhiri pekerjaan ${rowContext(e)}`} onClick={() => onFinish(e.id)}>Akhiri pekerjaan</button>
                       )}
                       <div className="acts-cols">
                         <div className="acts-col">
                           {(e.progress.length > 0 || (canChange(e) && e.running)) && (
-                            <button className="btn small" onClick={() => setProgressId(e.id)}>
+                            <button className="btn small" aria-label={`Update progress ${rowContext(e)}`} onClick={() => setProgressId(e.id)}>
                               Update Progress
                               {e.progress.length > 0 && <span className="cnt">{e.progress.length}</span>}
                             </button>
                           )}
                           {canChange(e) && (
-                            <button className="btn small" onClick={() => setEvidenceId(e.id)}>Upload Evidence</button>
+                            <button className="btn small" aria-label={`Upload evidence ${rowContext(e)}`} onClick={() => setEvidenceId(e.id)}>Upload Evidence</button>
                           )}
                         </div>
                         {canChange(e) && (
                           <div className="acts-col">
-                            <button className="btn small" onClick={() => setEditingId(e.id)}>Koreksi</button>
-                            <button className="btn small danger" onClick={() => setDeletingId(e.id)}>Hapus</button>
+                            <button className="btn small" aria-label={`Koreksi ${rowContext(e)}`} onClick={() => setEditingId(e.id)}>Koreksi</button>
+                            <button className="btn small danger" aria-label={`Hapus ${rowContext(e)}`} onClick={() => setDeletingId(e.id)}>Hapus</button>
                           </div>
                         )}
                       </div>
@@ -175,15 +199,27 @@ export function EntriesTable({
         footer={<button className="btn" onClick={() => setLinksId(null)}>Tutup</button>}
       >
         <ol className="links-list">
-          {(byId(linksId)?.links ?? []).map((l, i) => (
-            <li key={l}>
-              <a href={l} target="_blank" rel="noopener noreferrer">Bukti {i + 1}</a>
-              <span className="sub">{l}</span>
-            </li>
-          ))}
+          {(() => {
+            const links = byId(linksId)?.links ?? [];
+            const labels = evidenceLabels(links, uploadedKinds);
+            return links.map((l, i) => (
+              <li key={l}>
+                <a href={l} target="_blank" rel="noopener noreferrer">{labels[i]}</a>
+                <span className="sub">{l}</span>
+              </li>
+            ));
+          })()}
         </ol>
       </Dialog>
-      <EvidenceDialog entry={byId(evidenceId)} onClose={() => setEvidenceId(null)} />
+      <EvidenceDialog
+        entry={byId(evidenceId)}
+        onClose={() => setEvidenceId(null)}
+        kinds={uploadedKinds}
+        onUploaded={(id, url, kind) => {
+          setUploadedLinks((all) => ({ ...all, [id]: [...(all[id] ?? []), url] }));
+          setUploadedKinds((all) => ({ ...all, [url]: kind }));
+        }}
+      />
       <DeleteEntryDialog entry={byId(deletingId)} onClose={() => setDeletingId(null)} />
     </>
   );

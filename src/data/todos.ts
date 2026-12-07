@@ -6,7 +6,7 @@ import type { SessionUser, Todo, TodoStatus } from "@/domain/types";
 import type { TodoInput } from "@/domain/validate";
 import { getTransport } from "@/sheets";
 import { TAB } from "@/sheets/config";
-import type { CellValue, ReadOptions } from "@/sheets/transport";
+import { PAGE_READ, type CellValue, type ReadOptions } from "@/sheets/transport";
 import { logAction, stamp } from "./log";
 
 const RANGE = `'${TAB.todo}'!A2:H`;
@@ -43,7 +43,12 @@ async function load(options?: ReadOptions): Promise<Positioned[]> {
   return out;
 }
 
-export const readTodos = cache(async (): Promise<Todo[]> => (await load({ cacheMs: 10_000 })).map((p) => p.todo));
+export const readTodos = cache(async (): Promise<Todo[]> => (await load(PAGE_READ)).map((p) => p.todo));
+
+/** Fresh read, for decisions that delete data (never the cached `readTodos`). */
+export async function readTodosFresh(): Promise<Todo[]> {
+  return (await load()).map((p) => p.todo);
+}
 
 const newId = (): string => `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 
@@ -79,21 +84,37 @@ export async function cancelTodo(
 }
 
 /** Called under the entries write lock when Mulai is pressed on a planned item. */
-export async function markTodoRunning(todoId: string, owner: string, entryId: string): Promise<void> {
-  const found = (await load()).find((p) => p.todo.id === todoId && p.todo.name === owner);
+export async function markTodoRunning(
+  todoId: string,
+  owner: string,
+  entryId: string,
+  early?: Promise<Positioned[]>,
+): Promise<void> {
+  const found = (await (early ?? load())).find((p) => p.todo.id === todoId && p.todo.name === owner);
   if (found && (found.todo.status === "Belum" || found.todo.status === "Berjalan")) {
     await setStatus(found.row, "Berjalan", entryId);
   }
 }
 
-export async function markTodoDone(entryId: string): Promise<void> {
-  const found = (await load()).find((p) => p.todo.entryId === entryId);
+/**
+ * Baca segar daftar rencana lebih awal, bersamaan dengan baca entri (satu `batchGet`), supaya
+ * `markTodoDone` tidak menambah satu putaran baca sesudah menulis. Galatnya muncul di pemakai
+ * yang menunggunya; bila tidak dipakai (jalur gagal), tidak menjadi galat tak tertangani.
+ */
+export function loadTodosEarly(): Promise<Positioned[]> {
+  const early = load();
+  early.catch(() => undefined);
+  return early;
+}
+
+export async function markTodoDone(entryId: string, early?: Promise<Positioned[]>): Promise<void> {
+  const found = (await (early ?? load())).find((p) => p.todo.entryId === entryId);
   if (found) await setStatus(found.row, "Selesai", entryId);
 }
 
 /** Work paused or its entry removed: the plan goes back on the list so it can be restarted. */
-export async function markTodoOpen(entryId: string): Promise<boolean> {
-  const found = (await load()).find((p) => p.todo.entryId === entryId);
+export async function markTodoOpen(entryId: string, early?: Promise<Positioned[]>): Promise<boolean> {
+  const found = (await (early ?? load())).find((p) => p.todo.entryId === entryId);
   if (found && found.todo.status !== "Batal") await setStatus(found.row, "Belum", "");
   return found !== undefined;
 }

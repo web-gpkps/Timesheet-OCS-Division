@@ -16,7 +16,23 @@ export interface RangeUpdate {
 export interface ReadOptions {
   /** Boleh memakai hasil yang lebih muda dari ini (ms); 0 = selalu baca, tetapi boleh pakai cadangan bila Google gagal. */
   cacheMs: number;
+  /**
+   * Hasil yang lebih tua dari `cacheMs` tetapi lebih muda dari ini (ms) dikembalikan seketika sambil disegarkan
+   * di latar; permintaan berikutnya menunggu penyegaran itu. Tanpa nilai ini, hasil yang melewati `cacheMs` ditunggu.
+   */
+  staleMs?: number;
+  /**
+   * Dipanggil sekali per baca dengan waktu pembacaan data yang benar-benar dikembalikan: sekarang bila baru dibaca,
+   * umur aslinya bila dari cache atau cadangan. Pemanggil memakainya supaya data cadangan tidak dianggap baru.
+   */
+  onServed?: (readAt: number) => void;
 }
+
+/**
+ * Baca untuk tampilan halaman: segar 10 detik; sesudah itu data lama (paling lama 10 menit) dilayani seketika
+ * sambil disegarkan di latar. Tulisan lewat aplikasi menambal cache, jadi hasil tulisan sendiri langsung terlihat.
+ */
+export const PAGE_READ: ReadOptions = { cacheMs: 10_000, staleMs: 10 * 60_000 };
 
 export interface SheetsTransport {
   /**
@@ -24,6 +40,8 @@ export interface SheetsTransport {
    * trimmed of trailing blanks, and trailing blank rows are omitted.
    */
   readRange(range: string, options?: ReadOptions): Promise<CellValue[][]>;
+  /** Beberapa range dalam satu panggilan; hasilnya berurutan seperti `ranges`. Opsional: tanpa ini pemanggil membaca satu per satu. */
+  readRanges?(ranges: readonly string[]): Promise<CellValue[][][]>;
   /** Write several disjoint ranges in one call, leaving every other cell untouched. */
   writeRanges(updates: readonly RangeUpdate[]): Promise<void>;
   /** Add rows after the last populated row of the table starting at `A1` of `tab`. */

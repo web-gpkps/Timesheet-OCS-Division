@@ -2,10 +2,13 @@ import "server-only";
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { after } from "next/server";
 import { hashPin } from "@/lib/pin";
 import { dateToSerial } from "@/lib/time";
 import { googleCredentials, JADWAL_HEADER, RUTIN_HEADER, TAB } from "./config";
 import { CachingTransport } from "./caching-transport";
+import { fakeInputRows, fakeLatencyMs, fakeRowCount, LatencyTransport } from "./dev-fakes";
+import { markStale } from "./freshness";
 import { GoogleSheetsTransport } from "./google-transport";
 import { MemorySheetsTransport } from "./memory-transport";
 import type { CellValue, SheetsTransport } from "./transport";
@@ -103,7 +106,7 @@ function offlineSheet(): Record<string, CellValue[][]> {
       .map((p, i) => [p[0]!, roles[i] ?? "Analyst", hashPin(OFFLINE_DEMO_PIN), "TIDAK", 0, 0, "", "YA"] as CellValue[]),
   ];
   return {
-    [TAB.input]: [[], [], [], INPUT_HEADER],
+    [TAB.input]: [[], [], [], INPUT_HEADER, ...fakeInputRows(fakeRowCount(), m.pegawai.map((p) => String(p[0])).filter(Boolean))],
     [TAB.pegawai]: pegawai,
     [TAB.kegiatan]: kegiatan,
     [TAB.libur]: libur,
@@ -116,8 +119,23 @@ function offlineSheet(): Record<string, CellValue[][]> {
   };
 }
 
+/**
+ * Pekerjaan latar sesudah respons (penyegaran data basi). `after` menjaga fungsi tetap hidup di Vercel;
+ * di luar request (skrip, uji) promise-nya berjalan sendiri.
+ */
+export function runInBackground(task: Promise<unknown>): void {
+  try {
+    after(task);
+  } catch {
+    // Di luar lingkup request: tidak ada yang perlu dititipi.
+  }
+}
+
 // Held on globalThis so the offline fake survives dev-server hot reloads.
 const store = globalThis as typeof globalThis & { __tsTransport?: SheetsTransport };
+
+const caching = (inner: SheetsTransport): SheetsTransport =>
+  new CachingTransport(inner, { background: runInBackground, onStale: markStale });
 
 function build(): SheetsTransport {
   if (transportKind() === "memory") {
@@ -126,9 +144,13 @@ function build(): SheetsTransport {
         "SHEETS_TRANSPORT=memory tidak boleh dipakai di Vercel: semua akun offline memakai PIN demo.",
       );
     }
-    return new MemorySheetsTransport(offlineSheet());
+    const memory = new MemorySheetsTransport(offlineSheet());
+    const latency = fakeLatencyMs();
+    if (latency === 0) return memory;
+    // Alat ukur lokal (lihat dev-fakes.ts): jeda ala Google di balik CachingTransport yang sama dengan produksi.
+    return caching(new LatencyTransport(memory, latency, latency + 150));
   }
-  return new CachingTransport(new GoogleSheetsTransport(googleCredentials()));
+  return caching(new GoogleSheetsTransport(googleCredentials()));
 }
 
 export function getTransport(): SheetsTransport {
