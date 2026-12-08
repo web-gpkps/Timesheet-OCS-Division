@@ -952,3 +952,9 @@ body:not(:has(.tabbar)) .install-sheet, body:not(:has(.tabbar)) .install-pill { 
   .agenda-tabs button:active { background: var(--green-wash); }
 }
 @media (max-width: 640px) and (prefers-reduced-motion: reduce) { .tabs-more.r { animation: none; } }
+
+/* HP: persen progress di kartu pekerjaan tidak terpecah ("0" lalu "%" di baris berikutnya); batang dan angka tidak menyusut. */
+@media (max-width: 640px) {
+  .pmini > b { flex: none; white-space: nowrap; }
+  .pmini .pbar { flex: none; }
+}

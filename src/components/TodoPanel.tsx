@@ -6,6 +6,7 @@ import { MAX_PLAN_DAYS_AHEAD } from "@/domain/validate";
 import { addDays, formatDateShort } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
 import { Dialog, Field } from "./Dialog";
+import { scrollToTimerOnPhone } from "@/lib/scroll-timer";
 import { useRunner } from "./use-runner";
 
 export interface TodoItem {
@@ -77,7 +78,7 @@ export function TodoList({
     setActingKind("start");
     act.run(
       () => startAction({ activity: t.activity, description: t.description, todoId: t.id }),
-      undefined,
+      scrollToTimerOnPhone,
       { success: `Pekerjaan dimulai: ${t.activity}.`, refreshOnError: true, refresh: false },
     );
   };

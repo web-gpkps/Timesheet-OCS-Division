@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { agendaResetAction, agendaStartAction, agendaStatusAction, rutinDoneAction, startAction, type ActionResult } from "@/app/actions";
 import { agendaWindows, dueLabel, isPeriod, type AgendaStatus, type Routine } from "@/domain/jadwal";
 import { formatDateShort, monthName, monthOf } from "@/lib/time";
+import { scrollToTimerOnPhone } from "@/lib/scroll-timer";
 import { useRunner } from "./use-runner";
 
 export interface AgendaItem {
@@ -213,7 +214,7 @@ export function AgendaPanel({
               className="btn small go mulai"
               disabled={busy || act.pending}
               title={busy ? "Selesaikan pekerjaan yang sedang berjalan dulu" : "Buka timer untuk agenda ini"}
-              onClick={() => run(a.id, () => agendaStartAction(a.id))}
+              onClick={() => run(a.id, () => agendaStartAction(a.id), scrollToTimerOnPhone)}
             >
               Mulai
             </button>
@@ -393,7 +394,7 @@ export function AgendaPanel({
                       title={busy ? "Selesaikan pekerjaan yang sedang berjalan dulu" : undefined}
                       onClick={() => {
                         setActingId(r.name);
-                        act.run(() => startAction({ activity: r.name, description: r.description }));
+                        act.run(() => startAction({ activity: r.name, description: r.description }), scrollToTimerOnPhone);
                       }}
                     >
                       Mulai

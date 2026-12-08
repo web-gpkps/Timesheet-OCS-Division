@@ -6,6 +6,7 @@ import type { ActivityOption } from "./ActivitySelect";
 import { continueEntryAction } from "@/app/actions";
 import { Dialog } from "./Dialog";
 import { ProgressDialog, ProgressMini } from "./ProgressLog";
+import { scrollToTimerOnPhone } from "@/lib/scroll-timer";
 import { useRunner } from "./use-runner";
 import {
   DeleteEntryDialog,
@@ -165,7 +166,7 @@ export function EntriesTable({
                             aria-label={`Teruskan ${rowContext(e)}`}
                             disabled={busy || cont.pending}
                             title={busy ? "Selesaikan pekerjaan yang sedang berjalan dulu" : "Buka timer baru untuk melanjutkan pekerjaan ini"}
-                            onClick={() => { setContinuingId(e.id); cont.run(() => continueEntryAction(e.id), undefined, { success: "Pekerjaan diteruskan, timer berjalan." }); }}
+                            onClick={() => { setContinuingId(e.id); cont.run(() => continueEntryAction(e.id), scrollToTimerOnPhone, { success: "Pekerjaan diteruskan, timer berjalan." }); }}
                           >
                             Teruskan
                           </button>
