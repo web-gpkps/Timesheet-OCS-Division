@@ -875,3 +875,63 @@ html[data-present] .tabbar, html[data-present] .install-sheet, html[data-present
 }
 /* Halaman tanpa bilah bawah (login): lembar pasang turun ke tepi layar. */
 body:not(:has(.tabbar)) .install-sheet, body:not(:has(.tabbar)) .install-pill { bottom: calc(16px + env(safe-area-inset-bottom)); }
+
+/* ── Audit tampilan HP (sesi 11) ─────────────────────────────────────────
+   HANYA ponsel: semua aturan di bawah dibungkus media query HP (lebar <= 640px, atau layar sentuh yang pendek/miring).
+   Tampilan web (laptop/desktop) tidak boleh berubah; jangan memindahkan aturan ini keluar dari media query. */
+
+/* 1) Dialog formulir: di layar pendek (iPhone SE, HP dimiringkan) dulu dialog ikut menggulir sendiri dan tombol Simpan
+   terdorong keluar layar. Kini judul dan tombol tetap terlihat, hanya isi formulir yang menggulir. */
+@media (max-width: 640px), (pointer: coarse) and (max-height: 700px) {
+  dialog.dlg[open] { display: flex; flex-direction: column; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: hidden; }
+  dialog.dlg > .inner { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .dlg header, .dlg footer { flex: none; }
+  .dlg .body { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .dlg footer { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 640px) {
+  /* 2) Agenda kerja dan Rencana kerja: judul memakai lebar penuh baris, label (Harian/Mingguan) dan tombol turun ke baris bawah
+     di sisi kanan. Dulu judul terjepit di kolom sempit dan terpecah per kata. */
+  .todo li:not(.fold):not(.group-label) { justify-content: flex-end; row-gap: 8px; }
+  .todo li:not(.fold):not(.group-label) .txt { flex: 1 1 100%; }
+  .todo li > .chip { margin-right: auto; }
+
+  /* 3) Filter Riwayat (Bulan, Nama, Status): Bulan satu baris penuh, Nama dan Status berdampingan, tombol Terapkan selebar layar. */
+  .filters:has(> .field:nth-child(3)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+  .filters:has(> .field:nth-child(3)) > .field { min-width: 0; }
+  .filters:has(> .field:nth-child(3)) > .field:first-child, .filters:has(> .field:nth-child(3)) > .btn { grid-column: 1 / -1; }
+  .filters:has(> .field:nth-child(3)) > .btn { width: 100%; min-height: 44px; justify-content: center; }
+
+  /* 4) Kartu pekerjaan dengan tiga tombol (Upload Evidence, Koreksi, Hapus): Hapus tidak lagi sendirian di separuh baris. */
+  table.t.cards .acts-cols:has(> .acts-col:first-child > .btn:only-child) .btn.danger { grid-column: 1 / -1; }
+
+  /* 5) Judul panel yang punya catatan di sisi kanan (mis. "Jam per kelompok kegiatan"): judul satu baris penuh, catatan dan tombol di bawahnya. */
+  .panel > header { flex-wrap: wrap; }
+  .panel > header .head-tools { flex: 1 1 100%; justify-content: space-between; }
+  .panel > header .head-tools .note { flex: 1 1 12rem; text-align: left; }
+
+  /* 6) Tabel lebar di Rekap yang digeser ke samping: lebih rapat dan judul kolom boleh turun baris, supaya lebih banyak kolom terlihat. */
+  .scroll > table.t:not(.groups):not(.cards) th { white-space: normal; vertical-align: bottom; padding: 8px 8px; font-size: 12.5px; }
+  .scroll > table.t:not(.groups):not(.cards) td { padding: 9px 8px; font-size: 13.5px; }
+
+  /* 7) Daftar kelompok di Rekap: seluruh baris kelompok mudah diketuk (dulu hanya setinggi 21px). */
+  table.groups tr.grp td { padding-top: 0; padding-bottom: 0; }
+  table.groups .disclose { min-height: 44px; align-items: center; }
+
+  /* 8) Tab Pengaturan: satu baris rata, huruf menyesuaikan lebar layar, sama seperti tab Rekap (dulu turun ke dua baris). */
+  .tabs[aria-label="Bagian pengaturan"] { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .tabs[aria-label="Bagian pengaturan"]::-webkit-scrollbar { display: none; }
+  .tabs[aria-label="Bagian pengaturan"] a { flex: 1 1 auto; white-space: nowrap; text-align: center; padding: 10px 4px; font-size: clamp(11.5px, 3.3vw, 15px); }
+
+  /* Pilihan Tambah kegiatan / Pilih kegiatan: teks di tengah kotak, tidak menempel di atas saat satu kotak lebih tinggi. */
+  .seg-pick label { display: flex; align-items: center; justify-content: center; }
+
+  /* 9) Logo di bilah atas: area ketuk setinggi 44px (dulu 30px). */
+  .brand { min-height: 44px; }
+}
+
+/* 10) Penggeser progress: area sentuh 30px tinggi (garis tetap 10px), supaya mudah digeser dengan jari. */
+@media (pointer: coarse) and (max-width: 640px) {
+  .pslider input[type="range"] { box-sizing: border-box; height: 30px; padding: 10px 0; background-clip: content-box; }
+}
