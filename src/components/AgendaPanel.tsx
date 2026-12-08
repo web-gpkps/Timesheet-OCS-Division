@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { agendaResetAction, agendaStartAction, agendaStatusAction, rutinDoneAction, startAction, type ActionResult } from "@/app/actions";
 import { agendaWindows, dueLabel, isPeriod, type AgendaStatus, type Routine } from "@/domain/jadwal";
 import { formatDateShort, monthName, monthOf } from "@/lib/time";
@@ -110,8 +110,24 @@ export function AgendaPanel({
     selesai: visible.filter((a) => a.status === "Selesai").sort((a, b) => b.doneDate.localeCompare(a.doneDate) || a.id.localeCompare(b.id)),
   };
   const [tab, setTab] = useState<TabKey | null>(null);
+  // HP: deretan tab bisa digeser. Penanda tepi (bayangan + panah) muncul di sisi yang masih punya tab tersembunyi.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ left: false, right: false });
   // Mendatang dikelompokkan per bulan mulai; semua bulan tertutup sampai pengguna membukanya sendiri.
   const [openMonths, setOpenMonths] = useState<string[] | null>(null);
+  const searchingNow = query.trim() !== "";
+  useEffect(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const update = () => setEdge({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      el.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [searchingNow]);
   const current: TabKey = tab ?? "hari";
   const items = lists[current];
   const daily = routines.filter((r) => r.frequency === "Harian");
@@ -260,7 +276,8 @@ export function AgendaPanel({
         )}
       </div>
 
-      <div className="tabs agenda-tabs" role="tablist" style={{ padding: "0 12px", margin: 0, display: searching ? "none" : undefined }}>
+      <div className={`agenda-tabs-wrap${edge.left ? " more-l" : ""}${edge.right ? " more-r" : ""}`} style={{ display: searching ? "none" : undefined }}>
+      <div ref={tabsRef} className="tabs agenda-tabs" role="tablist" style={{ padding: "0 12px", margin: 0 }}>
         {(Object.keys(TAB_LABEL) as TabKey[]).map((key) => (
           <Fragment key={key}>
             {SEP_BEFORE.includes(key) && <span className="tab-sep" role="separator" aria-hidden="true" />}
@@ -279,6 +296,9 @@ export function AgendaPanel({
             </button>
           </Fragment>
         ))}
+      </div>
+      <span className="tabs-more l" aria-hidden="true">‹</span>
+      <span className="tabs-more r" aria-hidden="true">›</span>
       </div>
 
       {shownItems.length === 0 && shownRoutines.length === 0 && !(current === "selesai" && !searching && routineHistory.length > 0) ? (

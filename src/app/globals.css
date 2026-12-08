@@ -935,3 +935,20 @@ body:not(:has(.tabbar)) .install-sheet, body:not(:has(.tabbar)) .install-pill { 
 @media (pointer: coarse) and (max-width: 640px) {
   .pslider input[type="range"] { box-sizing: border-box; height: 30px; padding: 10px 0; background-clip: content-box; }
 }
+
+/* Tab Agenda kerja di HP: penanda "bisa digeser" dan tab aktif yang menyala.
+   Panah + pudar di tepi hanya tampil di sisi yang masih punya tab tersembunyi (kelas more-l / more-r dari AgendaPanel). Hanya HP. */
+.tabs-more { display: none; }
+@media (max-width: 640px) {
+  .agenda-tabs-wrap { position: relative; }
+  .tabs-more { position: absolute; top: 0; bottom: 1px; width: 44px; display: flex; align-items: center; pointer-events: none; opacity: 0; transition: opacity .15s; font-size: 30px; line-height: 1; font-weight: 700; color: var(--green-ink); }
+  .tabs-more.r { right: 0; justify-content: flex-end; padding-right: 8px; background: linear-gradient(to left, var(--paper) 40%, rgba(255, 255, 255, 0)); animation: tabs-nudge 1.6s ease-in-out infinite; }
+  .tabs-more.l { left: 0; justify-content: flex-start; padding-left: 8px; background: linear-gradient(to right, var(--paper) 40%, rgba(255, 255, 255, 0)); }
+  .agenda-tabs-wrap.more-r .tabs-more.r, .agenda-tabs-wrap.more-l .tabs-more.l { opacity: 1; }
+  @keyframes tabs-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+  /* Tab yang dipilih menyala (latar hijau muda + huruf hijau tua), tab yang sedang ditekan memberi umpan balik langsung. */
+  .agenda-tabs button { border-radius: 10px 10px 0 0; transition: background-color .12s; }
+  .agenda-tabs button[aria-selected="true"] { background: var(--green-wash); color: var(--green-ink); }
+  .agenda-tabs button:active { background: var(--green-wash); }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) { .tabs-more.r { animation: none; } }
