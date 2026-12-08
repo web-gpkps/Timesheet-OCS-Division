@@ -958,3 +958,42 @@ body:not(:has(.tabbar)) .install-sheet, body:not(:has(.tabbar)) .install-pill { 
   .pmini > b { flex: none; white-space: nowrap; }
   .pmini .pbar { flex: none; }
 }
+
+/* ── Ringkasan Anda: pilihan Harian / Mingguan / Bulanan / Tahunan, bentuknya sama dengan menu Download Report ──
+   Dipadatkan: tombol periode dan tanggal sebaris, keterangan rentang sudah ada di teks "tercatat selesai ...". */
+.ring-period { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; margin-bottom: 10px; }
+.ring-period .export-periods { flex: 0 1 300px; }
+.ring-period .export-date { flex: 0 1 180px; }
+.ring-period .export-range { display: none; }
+.ring-period .export-periods button { display: block; padding: 8px 4px; border: 0; border-radius: 0; text-align: center; font: inherit; font-weight: 600; font-size: 13px; background: var(--paper); color: var(--tarmac); border-right: 1px solid var(--line); cursor: pointer; }
+.ring-period .export-periods button:last-child { border-right: 0; }
+.ring-period .export-periods button.on { background: var(--green-deep); color: #fff; }
+.ring-body .gauge { margin: 6px 0 4px; }
+@media (max-width: 640px) {
+  .ring-period .export-periods, .ring-period .export-date { flex: 1 1 100%; }
+  .ring-period .export-periods button { padding: 11px 2px; }
+}
+
+/* Hari ini: panel Mulai pekerjaan (kiri) dan kolom Garis waktu + Ringkasan (kanan) berakhir sejajar di bawah. */
+.today-cols { align-items: stretch; }
+
+/* Riwayat: menu periode memakai bentuk yang sama dengan Ringkasan Anda, tetapi keterangan rentang tetap tampil. */
+.hist-period { margin-bottom: 0; }
+.hist-period .export-range { display: block; flex: 1 1 100%; margin: 0; }
+.filters:has(.hist-period) { display: grid; grid-template-columns: minmax(160px, 220px) minmax(160px, 220px) auto; justify-content: start; align-items: end; gap: 12px; }
+.filters:has(.hist-period) > .field:first-child { grid-column: 1 / -1; }
+.filters:has(.hist-period) > .field { min-width: 0; }
+
+/* Menu periode dengan tombol Semua (Riwayat dan Download Excel): lima tombol sebaris. Tanpa tombol Terapkan: pilihan langsung menyaring. */
+.export-periods.has-all { grid-template-columns: repeat(5, 1fr); }
+.export-periods.has-all button { font-size: 12.5px; padding-left: 2px; padding-right: 2px; }
+.hist-period .export-periods.has-all { flex: 0 1 400px; }
+.export-all { margin: 0; align-self: center; }
+.filters-state { align-self: center; }
+.filters-state:empty { display: none; }
+@media (max-width: 640px) {
+  .hist-period .export-periods.has-all { flex: 1 1 100%; }
+  .export-periods.has-all button { font-size: 12px; }
+  .filters:has(.hist-period) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters:has(.hist-period) > .field:first-child { grid-column: 1 / -1; }
+}

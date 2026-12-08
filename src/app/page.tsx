@@ -1,5 +1,6 @@
 import { AppShell } from "@/components/AppShell";
 import { MobileCollapse } from "@/components/MobileCollapse";
+import { RingkasanPeriode, type DaySummary } from "@/components/RingkasanPeriode";
 import { TodayBoard } from "@/components/TodayBoard";
 import { readEntries, toViews } from "@/data/entries";
 import { readAgenda } from "@/data/jadwal";
@@ -11,7 +12,7 @@ import { isOpen, monthlySeriesIds, ownedBy, routinePeriod, routinesFor } from "@
 import { toEntryRow } from "@/domain/to-row";
 import type { EntryView } from "@/domain/types";
 import { requireUser } from "@/lib/auth";
-import { formatDateLong, formatHours, jakartaNow } from "@/lib/time";
+import { formatDateLong, jakartaNow } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 // `template` di layout tidak berlaku untuk halaman di segmen yang sama dengan layout itu.
@@ -51,11 +52,6 @@ export default async function TodayPage() {
 
   const me = master.people.find((p) => p.name === user.name);
   const target = me?.hoursPerDay ?? 6;
-  const doneHours = todayViews
-    .filter((e) => e.name === user.name && e.hours !== null && e.kind !== "Tidak bekerja")
-    .reduce((s, e) => s + e.hours!, 0);
-  const myToday = todayViews.filter((e) => e.name === user.name);
-  const pct = Math.min(100, Math.round((doneHours / target) * 100));
   const late = now.secs >= 17 * 3600;
 
   const lanes = [...people]
@@ -142,30 +138,28 @@ export default async function TodayPage() {
       doneAt: r.doneAt,
     }));
 
+  // Rekap per hari milik sendiri, supaya Ringkasan Anda bisa dialihkan ke harian, mingguan, bulanan, tahunan atau tanggal lain.
+  const byDay = new Map<string, DaySummary>();
+  for (const e of views) {
+    if (e.name !== user.name || !e.date) continue;
+    const d = byDay.get(e.date) ?? { date: e.date, hours: 0, jobs: 0, done: 0, tertunda: 0 };
+    if (e.hours !== null && e.kind !== "Tidak bekerja") d.hours += e.hours;
+    d.jobs += 1;
+    if (e.status === "Selesai") d.done += 1;
+    if (e.status === "Tertunda") d.tertunda += 1;
+    byDay.set(e.date, d);
+  }
+
   const summary = (
-    <MobileCollapse key="summary" title="Ringkasan Anda" note={`Acuan ${target} jam kerja efektif`} label="Ringkasan hari ini" id="ringkasan-body">
-      <div className="body">
-        <div className="row" style={{ alignItems: "baseline", gap: 10 }}>
-          <span className="big-n">{formatHours(doneHours)}</span>
-          <span className="note">tercatat selesai hari ini</span>
-        </div>
-        <div className="gauge" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Jam tercatat dibanding acuan harian">
-          <i style={{ width: `${pct}%` }} />
-        </div>
-        <p className="note">
-          {myToday.length} pekerjaan, {myToday.filter((e) => e.status === "Selesai").length} selesai
-          {myToday.some((e) => e.status === "Tertunda") ? `, ${myToday.filter((e) => e.status === "Tertunda").length} tertunda` : ""}.
-        </p>
-        {late && myToday.length === 0 && (
-          <p className="banner warn" style={{ marginTop: 14 }}>
-            Sudah lewat pukul 17.00 dan belum ada pekerjaan tercatat. Isi lewat “Isi pekerjaan terlewat”
-            pada daftar di bawah.
-          </p>
-        )}
-        {late && myToday.length > 0 && !running && (
-          <p className="banner ok" style={{ marginTop: 14 }}>Pekerjaan hari ini sudah tercatat.</p>
-        )}
-      </div>
+    <MobileCollapse key="summary" title="Ringkasan Anda" note={`Acuan ${target} jam kerja efektif`} label="Ringkasan Anda" id="ringkasan-body">
+      <RingkasanPeriode
+        days={[...byDay.values()]}
+        holidays={master.holidays.map((h) => h.date)}
+        hoursPerDay={target}
+        today={today}
+        late={late}
+        running={running !== null}
+      />
     </MobileCollapse>
   );
 

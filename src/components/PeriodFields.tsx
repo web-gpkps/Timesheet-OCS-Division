@@ -12,15 +12,23 @@ const PERIODES: { key: Periode; label: string }[] = [
   { key: "tahunan", label: "Tahunan" },
 ];
 
+export interface PeriodInit {
+  periode?: Periode;
+  tanggal?: string;
+  bulan?: string;
+  tahun?: string;
+}
+
 /**
  * Pilihan rentang laporan (harian, mingguan, bulanan, tahunan) berikut tanggal acuannya. Dipakai bersama oleh menu
- * Download Report (Rekap) dan menu Download Excel (Riwayat) supaya bentuk dan aturannya sama.
+ * Download Report (Rekap), menu Download Excel dan filter periode Riwayat, ringkasan Hari ini, supaya bentuk dan aturannya sama.
  */
-export function usePeriod(today: string, month: string, year: number) {
-  const [periode, setPeriode] = useState<Periode>("bulanan");
-  const [tanggal, setTanggal] = useState(today);
-  const [bulan, setBulan] = useState(month);
-  const [tahun, setTahun] = useState(String(year));
+export function usePeriod(today: string, month: string, year: number, initial: Periode | PeriodInit = "bulanan") {
+  const start: PeriodInit = typeof initial === "string" ? { periode: initial } : initial;
+  const [periode, setPeriode] = useState<Periode>(start.periode ?? "bulanan");
+  const [tanggal, setTanggal] = useState(start.tanggal ?? today);
+  const [bulan, setBulan] = useState(start.bulan ?? month);
+  const [tahun, setTahun] = useState(start.tahun ?? String(year));
 
   const valid =
     periode === "harian" || periode === "mingguan"
@@ -66,38 +74,104 @@ export function useDismiss(open: boolean, close: () => void, box: RefObject<HTML
   }, [open, close, box]);
 }
 
-export function PeriodFields({ p }: { p: PeriodState }) {
+export interface PeriodPick {
+  periode: Periode;
+  tanggal: string;
+  bulan: string;
+  tahun: string;
+}
+
+/**
+ * Pilihan rentang berikut tanggal acuannya.
+ * `allOption`: tombol "Semua" di depan (tanpa batas tanggal), dipakai Riwayat dan Download Excel.
+ * `onCommit`: dipanggil begitu pilihan berubah (tombol periode ditekan, tanggal atau bulan dipilih, tahun diselesaikan lewat Enter atau
+ * pindah isian), supaya halaman bisa langsung menyaring tanpa tombol Terapkan.
+ */
+export function PeriodFields({
+  p,
+  allOption,
+  onCommit,
+}: {
+  p: PeriodState;
+  allOption?: { active: boolean; onSelect: () => void };
+  onCommit?: (next: PeriodPick) => void;
+}) {
   const { periode, valid, cakupan } = p;
+  const all = allOption?.active ?? false;
+  const cur: PeriodPick = { periode, tanggal: p.tanggal, bulan: p.bulan, tahun: p.tahun };
   return (
     <>
-      <div className="export-periods" role="radiogroup" aria-label="Jenis laporan">
+      <div className={`export-periods${allOption ? " has-all" : ""}`} role="radiogroup" aria-label="Jenis laporan">
+        {allOption && (
+          <button type="button" role="radio" aria-checked={all} className={all ? "on" : undefined} onClick={allOption.onSelect}>
+            Semua
+          </button>
+        )}
         {PERIODES.map((o) => (
           <button
             key={o.key}
             type="button"
             role="radio"
-            aria-checked={periode === o.key}
-            className={periode === o.key ? "on" : undefined}
-            onClick={() => p.setPeriode(o.key)}
+            aria-checked={!all && periode === o.key}
+            className={!all && periode === o.key ? "on" : undefined}
+            onClick={() => {
+              p.setPeriode(o.key);
+              onCommit?.({ ...cur, periode: o.key });
+            }}
           >
             {o.label}
           </button>
         ))}
       </div>
 
-      <label className="export-date">
-        <span>
-          {periode === "harian" ? "Tanggal" : periode === "mingguan" ? "Tanggal dalam minggu itu" : periode === "bulanan" ? "Bulan" : "Tahun"}
-        </span>
-        {(periode === "harian" || periode === "mingguan") && (
-          <input type="date" value={p.tanggal} onChange={(e) => p.setTanggal(e.target.value)} />
-        )}
-        {periode === "bulanan" && <input type="month" value={p.bulan} onChange={(e) => p.setBulan(e.target.value)} />}
-        {periode === "tahunan" && (
-          <input type="number" value={p.tahun} min={2020} max={2100} onChange={(e) => p.setTahun(e.target.value)} />
-        )}
-      </label>
-      <p className="export-range">{valid ? `Mencakup ${cakupan}.` : "Isi tanggalnya dulu."}</p>
+      {all ? (
+        <p className="export-range export-all">Menampilkan seluruh riwayat, tanpa batas tanggal.</p>
+      ) : (
+        <>
+          <label className="export-date">
+            <span>
+              {periode === "harian" ? "Tanggal" : periode === "mingguan" ? "Tanggal dalam minggu itu" : periode === "bulanan" ? "Bulan" : "Tahun"}
+            </span>
+            {(periode === "harian" || periode === "mingguan") && (
+              <input
+                type="date"
+                value={p.tanggal}
+                onChange={(e) => {
+                  p.setTanggal(e.target.value);
+                  if (/^d{4}-d{2}-d{2}$/.test(e.target.value)) onCommit?.({ ...cur, tanggal: e.target.value });
+                }}
+              />
+            )}
+            {periode === "bulanan" && (
+              <input
+                type="month"
+                value={p.bulan}
+                onChange={(e) => {
+                  p.setBulan(e.target.value);
+                  if (/^d{4}-d{2}$/.test(e.target.value)) onCommit?.({ ...cur, bulan: e.target.value });
+                }}
+              />
+            )}
+            {periode === "tahunan" && (
+              <input
+                type="number"
+                value={p.tahun}
+                min={2020}
+                max={2100}
+                onChange={(e) => p.setTahun(e.target.value)}
+                onBlur={() => /^d{4}$/.test(p.tahun) && onCommit?.(cur)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && /^d{4}$/.test(p.tahun)) {
+                    e.preventDefault();
+                    onCommit?.(cur);
+                  }
+                }}
+              />
+            )}
+          </label>
+          <p className="export-range">{valid ? `Mencakup ${cakupan}.` : "Isi tanggalnya dulu."}</p>
+        </>
+      )}
     </>
   );
 }

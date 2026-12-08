@@ -58,7 +58,7 @@ export function TodayBoard({
   return (
     <div className="stack">
       <DayWatch serverEpoch={serverEpoch} today={today} />
-      <div className="cols">
+      <div className="cols today-cols">
         <TimerPanel
           running={running}
           activities={activities}

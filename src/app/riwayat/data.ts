@@ -11,7 +11,7 @@ export interface HistoryQuery {
   bulan?: string;
   nama?: string;
   status?: string;
-  /** Rentang unduhan (harian, mingguan, bulanan, tahunan). Tanpa ini yang dipakai filter Bulan. */
+  /** Rentang (semua, harian, mingguan, bulanan, tahunan). Tanpa ini yang dipakai filter Bulan. */
   periode?: string;
   tanggal?: string;
   tahun?: string;
@@ -53,7 +53,13 @@ export function filterHistory(
   let to = `${month}-31`;
   let periodLabel = `${monthName(Number(month.slice(5, 7)) - 1)} ${month.slice(0, 4)}`;
   let fileKey = month;
-  if (query.periode) {
+  if (query.periode === "semua") {
+    // Tanpa batas tanggal: seluruh riwayat.
+    from = "0000-01-01";
+    to = "9999-12-31";
+    periodLabel = "Semua riwayat";
+    fileKey = "semua";
+  } else if (query.periode) {
     const info = parseReportQuery(query);
     ({ month, from, to } = { month: info.month, from: info.from, to: info.to });
     periodLabel = info.label;

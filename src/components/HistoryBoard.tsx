@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ActivityOption } from "./ActivitySelect";
 import { ExcelMenu } from "./ExcelMenu";
+import type { PeriodInit } from "./PeriodFields";
 import { EntriesTable } from "./EntriesTable";
 import type { EntryRow } from "./EntryDialogs";
 
@@ -18,6 +19,8 @@ export function HistoryBoard({
   editableNames,
   excelFilter,
   month,
+  period,
+  allInitial,
 }: {
   entries: readonly EntryRow[];
   activities: readonly ActivityOption[];
@@ -29,6 +32,10 @@ export function HistoryBoard({
   excelFilter: string;
   /** Bulan pada filter Riwayat; jadi isian awal menu unduh. */
   month: string;
+  /** Periode yang sedang dipilih di filter Riwayat; jadi isian awal menu unduh. */
+  period?: PeriodInit;
+  /** Riwayat sedang menampilkan semua tanggal. */
+  allInitial?: boolean;
 }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const shown = Math.min(limit, entries.length);
@@ -47,7 +54,7 @@ export function HistoryBoard({
     <section className="panel">
       <header>
         <h2>Daftar pekerjaan</h2>
-        <ExcelMenu filterQuery={excelFilter} today={today} month={month} />
+        <ExcelMenu filterQuery={excelFilter} today={today} month={month} initial={period} allInitial={allInitial} />
       </header>
       <div style={{ paddingTop: 10 }}>
         <EntriesTable
@@ -60,7 +67,7 @@ export function HistoryBoard({
           showPerson
           showDate
           emptyTitle="Tidak ada pekerjaan untuk filter ini."
-          emptyHint="Ubah bulan, nama, atau status di atas."
+          emptyHint="Ubah periode, nama, atau status di atas."
         />
         {entries.length > PAGE_SIZE && (
           // Ringkasan ikut tercetak: kertas yang hanya memuat sebagian baris harus mengatakannya.

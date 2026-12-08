@@ -1,23 +1,38 @@
 import { AppShell } from "@/components/AppShell";
 import { HistoryBoard } from "@/components/HistoryBoard";
+import { HistoryFilters } from "@/components/HistoryFilters";
+import type { Periode } from "@/components/PeriodFields";
 import { readEntries } from "@/data/entries";
 import { readMaster } from "@/data/master";
 import { isAdmin, isManager } from "@/domain/access";
 import { ENTRY_STATUSES } from "@/domain/types";
 import { toEntryRow } from "@/domain/to-row";
+import { headers } from "next/headers";
 import { requireUser } from "@/lib/auth";
-import { formatHours } from "@/lib/time";
+import { formatHours, isIsoDate } from "@/lib/time";
 import { filterHistory } from "./data";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Riwayat" };
 
-type Search = Promise<{ bulan?: string; nama?: string; status?: string }>;
+type Search = Promise<{ bulan?: string; nama?: string; status?: string; periode?: string; tanggal?: string; tahun?: string }>;
+const PERIODES: readonly Periode[] = ["harian", "mingguan", "bulanan", "tahunan"];
 
 export default async function HistoryPage({ searchParams }: { searchParams: Search }) {
   // Auth dan pembacaan data berjalan bersamaan; redirect requireUser tetap berlaku sebelum apa pun dirender.
-  const [user, query, master, entries] = await Promise.all([requireUser(), searchParams, readMaster(), readEntries()]);
+  const [user, rawQuery, master, entries, head] = await Promise.all([requireUser(), searchParams, readMaster(), readEntries(), headers()]);
+  // Bawaan tanpa pilihan: Semua di layar lebar, Harian (hari ini) di HP (iOS dan Android).
+  const onPhone = /Android|iPhone|iPod|Mobile/i.test(head.get("user-agent") ?? "");
+  const chosen = Boolean(rawQuery.periode || rawQuery.bulan);
+  const query = chosen ? rawQuery : { ...rawQuery, periode: onPhone ? "harian" : "semua" };
   const { month, person, status, people, rows, today } = filterHistory(user, query, master, entries);
+  // Isian awal menu periode: sama dengan yang dipakai saring, atau bulan ini bila belum memilih.
+  const period = {
+    periode: (PERIODES as readonly string[]).includes(query.periode ?? "") ? (query.periode as Periode) : ("bulanan" as Periode),
+    tanggal: isIsoDate(query.tanggal ?? "") ? query.tanggal! : today,
+    bulan: month,
+    tahun: /^d{4}$/.test(query.tahun ?? "") ? query.tahun! : today.slice(0, 4),
+  };
 
   const hours = rows
     .filter((e) => e.hours !== null && e.kind !== "Tidak bekerja")
@@ -38,33 +53,16 @@ export default async function HistoryPage({ searchParams }: { searchParams: Sear
         </div>
       </div>
 
-      <form className="filters no-print" method="get">
-        <div className="field">
-          <label>
-            <span>Bulan</span>
-            <input type="month" name="bulan" defaultValue={month} />
-          </label>
-        </div>
-        <div className="field">
-          <label>
-            <span>Nama</span>
-            <select name="nama" defaultValue={person}>
-              <option value="">Semua</option>
-              {people.map((p) => <option key={p.name}>{p.name}</option>)}
-            </select>
-          </label>
-        </div>
-        <div className="field">
-          <label>
-            <span>Status</span>
-            <select name="status" defaultValue={status}>
-              <option value="">Semua</option>
-              {ENTRY_STATUSES.map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </label>
-        </div>
-        <button className="btn">Terapkan</button>
-      </form>
+      <HistoryFilters
+        today={today}
+        month={month}
+        initial={period}
+        allInitial={query.periode === "semua"}
+        people={people.map((p) => p.name)}
+        person={person}
+        statuses={ENTRY_STATUSES}
+        status={status}
+      />
 
       <div className="kpis" style={{ marginBottom: 20 }}>
         <div className="kpi"><div className="n">{formatHours(hours)}</div><div className="l">jam kerja tercatat</div></div>
@@ -85,6 +83,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Sear
         editableNames={master.people.filter((p) => p.active && p.role).map((p) => p.name)}
         excelFilter={new URLSearchParams({ ...(person && { nama: person }), ...(status && { status }) }).toString()}
         month={month}
+        period={period}
+        allInitial={query.periode === "semua"}
       />
     </AppShell>
   );
