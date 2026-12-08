@@ -53,11 +53,15 @@ export function RingkasanPeriode({
   const tertunda = inRange.reduce((s, d) => s + d.tertunda, 0);
 
   // Acuan jam: hari kerja (tanpa Sabtu, Minggu, dan hari libur) dalam rentang, dihitung sampai hari ini bila rentangnya belum habis.
+  // Hitungan hanya memakai pekerjaan yang sudah selesai, dimulai dari yang pertama milik sendiri: sebelum itu belum memakai aplikasi, jadi bukan hari yang "kosong".
   const holidaySet = new Set(holidays);
-  const counted = range && range.from <= today ? networkDays(range.from, range.to < today ? range.to : today, holidaySet) : 0;
+  const firstDate = days.filter((d) => d.done > 0).reduce<string | null>((m, d) => (m === null || d.date < m ? d.date : m), null);
+  const countFrom = range && firstDate && firstDate > range.from ? firstDate : range?.from ?? "";
+  const sinceFirst = Boolean(range && countFrom > range.from && p.periode !== "harian");
+  const counted = range && countFrom <= today ? networkDays(countFrom, range.to < today ? range.to : today, holidaySet) : 0;
   const target = p.periode === "harian" ? hoursPerDay : counted * hoursPerDay;
   const pct = target > 0 ? Math.min(100, Math.round((hours / target) * 100)) : 0;
-  const daysWithWork = new Set(inRange.filter((d) => d.jobs > 0).map((d) => d.date)).size;
+  const daysWithWork = new Set(inRange.filter((d) => d.done > 0).map((d) => d.date)).size;
 
   const what = isToday ? "hari ini" : p.periode === "harian" && range ? `pada ${formatDateShort(range.from)}` : p.cakupan ? `dalam ${p.cakupan}` : "";
 
@@ -79,7 +83,8 @@ export function RingkasanPeriode({
             {jobs} pekerjaan, {done} selesai{tertunda > 0 ? `, ${tertunda} tertunda` : ""}.
             {p.periode !== "harian" && (
               <>
-                {" "}Ada catatan di {daysWithWork} dari {counted} hari kerja
+                {" "}Ada pekerjaan selesai di {daysWithWork} dari {counted} hari kerja
+                {sinceFirst ? ` sejak pekerjaan selesai pertama (${formatDateShort(countFrom)})` : ""}
                 {range.to > today && range.from <= today ? " sampai hari ini" : ""}; acuan {formatHours(target)} ({hoursPerDay} jam per hari kerja).
               </>
             )}
