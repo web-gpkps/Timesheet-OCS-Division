@@ -5,6 +5,7 @@ import { agendaResetAction, agendaStartAction, agendaStatusAction, rutinDoneActi
 import { agendaWindows, dueLabel, isPeriod, type AgendaStatus, type Routine } from "@/domain/jadwal";
 import { formatDateShort, monthName, monthOf } from "@/lib/time";
 import { scrollToTimerOnPhone } from "@/lib/scroll-timer";
+import { ScopeToggle, type Scope } from "./ScopeToggle";
 import { useRunner } from "./use-runner";
 
 export interface AgendaItem {
@@ -82,6 +83,8 @@ export function AgendaPanel({
   routineHistory,
   today,
   busy,
+  scope,
+  onScopeChange,
 }: {
   agenda: readonly AgendaItem[];
   routines: readonly Routine[];
@@ -89,9 +92,11 @@ export function AgendaPanel({
   today: string;
   /** Sudah ada pekerjaan berjalan, jadi Mulai ditahan. */
   busy: boolean;
+  /** Cakupan dikendalikan induk (TodayBoard) supaya Agenda kerja dan Pekerjaan hari ini memakai pilihan yang sama. */
+  scope: Scope;
+  onScopeChange: (s: Scope) => void;
 }) {
   const act = useRunner();
-  const [scope, setScope] = useState<"mine" | "all">("mine");
   const [actingId, setActingId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   // Rutin yang sedang diminta konfirmasi pembatalan centang selesainya.
@@ -250,14 +255,7 @@ export function AgendaPanel({
       <header>
         <h2>Agenda kerja</h2>
         {hasOthers && (
-          <div className="seg-pick" style={{ maxWidth: 260 }} role="group" aria-label="Cakupan agenda">
-            <button className={`btn small${scope === "mine" ? " go" : ""}`} aria-pressed={scope === "mine"} onClick={() => setScope("mine")}>
-              Milik saya
-            </button>
-            <button className={`btn small${scope === "all" ? " go" : ""}`} aria-pressed={scope === "all"} onClick={() => setScope("all")}>
-              Seluruh tim
-            </button>
-          </div>
+          <ScopeToggle scope={scope} onChange={onScopeChange} label="Cakupan agenda" />
         )}
       </header>
 
