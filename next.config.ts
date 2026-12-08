@@ -23,6 +23,9 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   reactStrictMode: true,
   poweredByHeader: false,
+  // Metadata (link manifest, meta apple-*) harus tertulis di <head> sejak awal. Secara bawaan Next mengalirkannya di <body>
+  // untuk browser biasa, dan Chrome hanya membaca <link rel="manifest"> di <head>: akibatnya tombol pasang tidak pernah muncul.
+  htmlLimitedBots: /.*/,
   // Pindah menu bolak-balik dalam 30 detik memakai halaman yang sudah dimuat (tanpa baca ulang Sheet);
   // prefetch penuh (menu, tab) juga paling lama 30 detik, jadi tidak menampilkan data lebih tua dari itu.
   // Aksi tulis memanggil revalidatePath, yang mengosongkan cache ini.

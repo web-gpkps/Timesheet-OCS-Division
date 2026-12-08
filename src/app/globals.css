@@ -748,6 +748,44 @@ html[data-offline="on"] :is(.btn.go, .btn.stop, .btn.danger, button[type="submit
 .install-steps svg { flex: none; color: var(--green-ink); }
 .install-actions { display: flex; gap: 8px; margin-top: 4px; }
 .install-actions .btn.small { min-height: 40px; padding: 0 14px; }
+/* Tombol pil "Install App": satu ketukan memasang (Android) atau menunjukkan langkah singkat (iPhone). */
+.install-pill { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 45; display: flex; align-items: stretch; max-width: calc(100vw - 24px); border-radius: 999px; color: #fff; background: linear-gradient(135deg, #0a7f59, #0e9a6c); box-shadow: 0 10px 26px rgba(6, 60, 44, .35); animation: pill-in .35s ease-out both; }
+.install-go, .install-x { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.install-go { white-space: nowrap; min-height: 48px; padding: 0 10px 0 18px; font-size: 16px; font-weight: 700; border-radius: 999px 0 0 999px; }
+.install-x { min-width: 48px; justify-content: center; padding: 0 14px 0 6px; border-radius: 0 999px 999px 0; opacity: .85; }
+.install-go:active, .install-x:active { background: rgba(255, 255, 255, .16); }
+.install-go:focus-visible, .install-x:focus-visible { outline: 3px solid var(--lime); outline-offset: -3px; }
+@keyframes pill-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .install-pill { animation: none; } }
+
+/* Dialog "Instal aplikasi" yang terbuka sendiri pada kunjungan pertama (meniru dialog pasang bawaan Chrome). */
+.install-modal { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; background: rgba(8, 28, 22, .55); animation: modal-in .2s ease-out both; }
+.install-dialog { width: min(100%, 380px); max-height: calc(100dvh - 40px); overflow-y: auto; display: grid; gap: 16px; padding: 22px 22px 14px; border-radius: 24px; background: var(--paper); color: var(--tarmac); box-shadow: 0 18px 48px rgba(6, 40, 30, .4); }
+.install-dialog h2 { font-size: 22px; font-weight: 700; line-height: 1.2; }
+.install-dialog p { font-size: 15px; color: var(--muted); line-height: 1.45; }
+.install-app { display: flex; align-items: center; gap: 14px; }
+.install-app .install-icon { width: 48px; height: 48px; }
+.install-app div { display: grid; min-width: 0; }
+.install-app b { font-size: 18px; font-weight: 700; }
+.install-app span { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.install-dialog-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.install-btn { min-height: 48px; min-width: 88px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent; color: var(--green-ink); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.install-btn.primary { background: var(--green-deep); color: #fff; }
+.install-btn:active:not(:disabled) { filter: brightness(.9); }
+.install-btn:disabled { opacity: .7; cursor: default; }
+.install-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Panduan iPhone/iPad: tiga langkah bernomor dengan tiruan tampilan iOS. */
+.ios-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.ios-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.ios-steps li > div { display: grid; gap: 4px; min-width: 0; font-size: 15px; line-height: 1.35; }
+.ios-steps small { font-size: 13px; color: var(--muted); }
+.ios-num { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--green-deep); color: #fff; font-weight: 700; font-size: 15px; }
+.ios-chip { display: inline-grid; place-items: center; width: 30px; height: 30px; vertical-align: middle; margin-left: 4px; border-radius: 8px; background: #e9eef2; color: #1b6ef3; }
+.ios-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 10px; background: #eef1f4; color: #111; font-size: 15px; }
+.ios-row svg { flex: none; }
+.ios-add { display: inline-block; padding: 1px 8px; border-radius: 8px; background: #e9eef2; color: #1b6ef3; font-weight: 700; }
+@keyframes modal-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .install-modal { animation: none; } }
 
 /* Bilah menu bawah: hanya di ponsel. */
 .tabbar { display: none; }
@@ -778,10 +816,10 @@ html[data-offline="on"] :is(.btn.go, .btn.stop, .btn.danger, button[type="submit
 }
 @media (max-width: 370px) { .brand b { display: none; } }
 /* Layar sentuh lebar (tablet) tetap memakai menu atas; lembar pasang tidak perlu mengangkat di atas bilah bawah. */
-@media (min-width: 641px) { .install-sheet { bottom: 16px; left: auto; right: 16px; margin: 0; } }
+@media (min-width: 641px) { .install-sheet { bottom: 16px; left: auto; right: 16px; margin: 0; } .install-pill { bottom: 16px; } }
 @media (display-mode: standalone) { .page { padding-top: clamp(14px, 2.4vw, 30px); } }
-html[data-present] .tabbar, html[data-present] .install-sheet { display: none !important; }
-@media print { .tabbar, .netbar, .install-sheet { display: none !important; } }
+html[data-present] .tabbar, html[data-present] .install-sheet, html[data-present] .install-pill, html[data-present] .install-modal { display: none !important; }
+@media print { .tabbar, .netbar, .install-sheet, .install-pill, .install-modal { display: none !important; } }
 /* Ponsel: kartu angka dua kolom (bukan satu per baris) supaya ringkasan terlihat tanpa menggulir jauh. */
 @media (max-width: 640px) {
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -791,4 +829,4 @@ html[data-present] .tabbar, html[data-present] .install-sheet { display: none !i
   .filters { gap: 10px; }
 }
 /* Halaman tanpa bilah bawah (login): lembar pasang turun ke tepi layar. */
-body:not(:has(.tabbar)) .install-sheet { bottom: calc(12px + env(safe-area-inset-bottom)); }
+body:not(:has(.tabbar)) .install-sheet, body:not(:has(.tabbar)) .install-pill { bottom: calc(16px + env(safe-area-inset-bottom)); }
