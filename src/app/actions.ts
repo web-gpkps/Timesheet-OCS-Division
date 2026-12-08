@@ -6,7 +6,6 @@ import { redirect } from "next/navigation";
 import {
   login,
   setPin,
-  verifyCurrentPin,
 } from "@/data/accounts";
 import {
   addHoliday,
@@ -46,6 +45,8 @@ import {
 } from "@/domain/validate";
 import { requireAdmin, requireUser } from "@/lib/auth";
 import { PIN_PATTERN } from "@/lib/pin";
+import { supabaseSession } from "@/lib/supabase";
+import { isSupabaseTransport } from "@/sheets";
 import { createSessionToken, SESSION_COOKIE, SESSION_TTL_SECONDS } from "@/lib/session";
 import { todayJakarta } from "@/lib/time";
 
@@ -77,7 +78,8 @@ export async function loginAction(name: string, pin: string): Promise<ActionResu
   return guarded(async () => {
     const result = await login(name, pin);
     if (!result.ok) return failure(result.error);
-    (await cookies()).set(SESSION_COOKIE, createSessionToken(result.user.name), {
+    // Mode Supabase: sesi sudah dipasang oleh Supabase Auth saat masuk.
+    if (!isSupabaseTransport()) (await cookies()).set(SESSION_COOKIE, createSessionToken(result.user.name), {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
@@ -89,21 +91,9 @@ export async function loginAction(name: string, pin: string): Promise<ActionResu
 }
 
 export async function logoutAction(): Promise<void> {
+  if (isSupabaseTransport()) await (await supabaseSession()).auth.signOut();
   (await cookies()).delete(SESSION_COOKIE);
   redirect("/login");
-}
-
-export async function changePinAction(current: string, next: string): Promise<ActionResult> {
-  const user = await requireUser({ allowPinChange: true });
-  return guarded(async () => {
-    if (!(await verifyCurrentPin(user.name, current))) return failure("Kata sandi saat ini salah.", "current");
-    if (!PIN_PATTERN.test(next)) return failure("Kata sandi baru harus 6–64 karakter tanpa spasi.", "next");
-    if (next === current) return failure("Kata sandi baru harus berbeda dari kata sandi saat ini.", "next");
-    const result = await setPin(user.name, user.name, next, false);
-    if (!result.ok) return failure(result.error, "next");
-    refresh();
-    return { ok: true as const };
-  });
 }
 
 // ── Work: timer ───────────────────────────────────────────────────────────
@@ -380,12 +370,8 @@ export async function resetPinAction(target: string, pin: string): Promise<Actio
     const person = master.people.find((p) => p.name === target);
     if (!person) return failure("Pegawai tidak ditemukan.");
     if (!person.role) return failure("Simpan peran pegawai ini dulu sebelum mengatur kata sandi.");
-    // Another manager's PIN is theirs alone; resetting it would be a way to become them.
-    if (isManager(person.role) && person.name !== user.name) {
-      return failure("Kata sandi Division Head / Admin Analyst hanya bisa diganti oleh pemiliknya sendiri.");
-    }
-    // A PIN someone else chose must be replaced by the owner at first login.
-    const result = await setPin(user.name, target, pin, person.name !== user.name);
+    // Hanya admin yang mengganti kata sandi (tidak ada ganti mandiri); setiap penggantian tercatat di Log Aktivitas.
+    const result = await setPin(user.name, target, pin);
     if (!result.ok) return failure(result.error);
     refresh();
     return { ok: true as const };

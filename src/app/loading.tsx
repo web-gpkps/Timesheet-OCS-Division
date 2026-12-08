@@ -1,5 +1,5 @@
 /**
- * Kerangka sementara selama halaman memuat; berlaku untuk /, /riwayat, /rekap, /pengaturan, dan /ganti-pin.
+ * Kerangka sementara selama halaman memuat; berlaku untuk /, /riwayat, /rekap, /pengaturan.
  * AppShell dirender per halaman, jadi bilah atas ikut diganti kerangka dengan tinggi yang sama
  * (menu dan akun berupa blok kosong) agar tidak melompat saat isinya tiba.
  */

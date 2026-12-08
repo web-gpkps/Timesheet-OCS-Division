@@ -46,9 +46,6 @@ export function AppShell({
         </nav>
         <div className="who">
           <PresentToggle />
-          <Link href="/ganti-pin" className="btn small ghost">
-            Ganti kata sandi
-          </Link>
           <form action={logoutAction}>
             <button className="btn small ghost">
               Keluar

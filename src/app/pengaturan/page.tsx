@@ -46,7 +46,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
 
       {tab === "pegawai" && (
         <PeoplePanel
-          viewerName={user.name}
           people={master.people.map((p) => ({
             name: p.name, jabatan: p.jabatan, hoursPerDay: p.hoursPerDay, role: p.role,
             active: p.active, hasPin: p.hasPin, mustChangePin: p.mustChangePin,

@@ -5,7 +5,7 @@ import { roleFromLabel } from "@/domain/access";
 import type { Activity, Holiday, Person, Role } from "@/domain/types";
 import { ROLE_LABEL } from "@/domain/types";
 import { serialToDate } from "@/lib/time";
-import { getTransport, runInBackground } from "@/sheets";
+import { getSupabaseTransport, getTransport, runInBackground } from "@/sheets";
 import { TAB } from "@/sheets/config";
 import { freshRequests, markStale, requestKey } from "@/sheets/freshness";
 import { MASTER_STALE_MS, MASTER_TTL_MS, mayServeStale } from "@/sheets/stale-policy";
@@ -91,6 +91,15 @@ function requestScope(): object | undefined {
   return requestKey();
 }
 
+/** Baris akun dalam bentuk tab `Akun` lama (nama, peran, tanda sandi, wajib ganti, …, aktif); dari Supabase bila itu penyimpanannya. */
+async function accountRows(keep: { cacheMs: number; onServed: (readAt: number) => void }): Promise<CellValue[][]> {
+  const db = getSupabaseTransport();
+  if (!db) return getTransport().readRange(`'${TAB.akun}'!A2:H`, keep);
+  const list = await db.call<{ nama: string; peran: string; aktif: boolean; wajib_ganti: boolean }[]>("ts_accounts", {});
+  keep.onServed(Date.now());
+  return list.map((a) => [a.nama, a.peran, "supabase", a.wajib_ganti ? "YA" : "TIDAK", 0, 0, "", a.aktif ? "YA" : "TIDAK"]);
+}
+
 /**
  * `cacheMs` untuk transport: pemuatan awal (juga sesudah tulisan sendiri, yang sudah menambal cache transport)
  * boleh memakai cache transport; penyegaran selalu membaca Google, tetapi memakai cadangan bila Google menolak.
@@ -101,7 +110,7 @@ async function load(cacheMs: number): Promise<MasterData> {
   const keep = { cacheMs, onServed: (readAt: number) => { oldest = Math.min(oldest, readAt); } };
   const [pegawai, akun, kegiatan, libur, laporan] = await Promise.all([
     t.readRange(`'${TAB.pegawai}'!A${PEGAWAI_FIRST_ROW}:D${PEGAWAI_LAST_ROW}`, keep),
-    t.readRange(`'${TAB.akun}'!A2:H`, keep),
+    accountRows(keep),
     t.readRange(`'${TAB.kegiatan}'!A${KEGIATAN_FIRST_ROW}:G${KEGIATAN_LAST_ROW}`, keep),
     t.readRange(`'${TAB.libur}'!A${LIBUR_FIRST_ROW}:C${LIBUR_LAST_ROW}`, keep),
     t.readRange(`'${TAB.laporan}'!B29:F37`, keep),

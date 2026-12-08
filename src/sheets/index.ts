@@ -11,18 +11,22 @@ import { fakeInputRows, fakeLatencyMs, fakeRowCount, LatencyTransport } from "./
 import { markStale } from "./freshness";
 import { GoogleSheetsTransport } from "./google-transport";
 import { MemorySheetsTransport } from "./memory-transport";
+import { SupabaseTransport } from "./supabase-transport";
 import type { CellValue, SheetsTransport } from "./transport";
 
-export type TransportKind = "google" | "memory";
+export type TransportKind = "google" | "memory" | "supabase";
 
 export function transportKind(): TransportKind {
   const configured = process.env.SHEETS_TRANSPORT?.trim().toLowerCase();
   if (configured === "memory") return "memory";
   if (configured === "google") return "google";
+  if (configured === "supabase") return "supabase";
   return process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL ? "google" : "memory";
 }
 
 export const isMemoryTransport = (): boolean => transportKind() === "memory";
+/** Penyimpanan utama di Supabase (UI membaca Supabase; Sheet menjadi cermin yang disinkronkan). */
+export const isSupabaseTransport = (): boolean => transportKind() === "supabase";
 
 /** The PIN every seeded account has in offline mode. Never used against the real sheet. */
 export const OFFLINE_DEMO_PIN = "246810";
@@ -138,6 +142,11 @@ const caching = (inner: SheetsTransport): SheetsTransport =>
   new CachingTransport(inner, { background: runInBackground, onStale: markStale });
 
 function build(): SheetsTransport {
+  if (transportKind() === "supabase") {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || process.env.SUPABASE_URL?.trim() || "";
+    // Tanpa pembungkus cache Google: SupabaseTransport sudah hemat (tanya revisi dulu, unduh hanya bila berubah).
+    return new SupabaseTransport({ url, serverKey: process.env.SUPABASE_SECRET_KEY?.trim() ?? "" });
+  }
   if (transportKind() === "memory") {
     if (process.env.VERCEL) {
       throw new Error(
@@ -156,4 +165,11 @@ function build(): SheetsTransport {
 export function getTransport(): SheetsTransport {
   store.__tsTransport ??= build();
   return store.__tsTransport;
+}
+
+/** Transport Supabase untuk panggilan khusus (daftar akun); null bila penyimpanan bukan Supabase. */
+export function getSupabaseTransport(): SupabaseTransport | null {
+  if (!isSupabaseTransport()) return null;
+  // Tanpa instanceof: setelah hot reload di dev, instance lama berasal dari modul lama.
+  return getTransport() as SupabaseTransport;
 }

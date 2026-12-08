@@ -2,7 +2,7 @@ import "server-only";
 
 import type { LogLine } from "@/domain/types";
 import { jakartaNow } from "@/lib/time";
-import { getTransport, runInBackground } from "@/sheets";
+import { getSupabaseTransport, getTransport, runInBackground } from "@/sheets";
 import { TAB } from "@/sheets/config";
 import { PAGE_READ } from "@/sheets/transport";
 
@@ -42,10 +42,12 @@ export async function logAction(
 }
 
 export async function readLog(limit = 150): Promise<LogLine[]> {
-  const rows = await getTransport().readRange(`'${TAB.log}'!A2:E`, PAGE_READ);
+  // Supabase: hanya baris terakhir yang diunduh (Log terus tumbuh).
+  const db = getSupabaseTransport();
+  const rows = db
+    ? await db.tail(TAB.log, limit)
+    : (await getTransport().readRange(`'${TAB.log}'!A2:E`, PAGE_READ)).slice(-limit).reverse();
   return rows
-    .slice(-limit)
-    .reverse()
     .map((r) => ({
       at: String(r[0] ?? ""),
       user: String(r[1] ?? ""),

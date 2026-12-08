@@ -42,6 +42,18 @@ client_secret*.json
 /docs/
 pin-awal*.txt
 
+# skrip operasi sekali jalan yang menyentuh akun/sandi nyata atau berkas rahasia di docs/: hanya di komputer ini
+/scripts/verify-supabase-auth.ts
+/scripts/buat-akun-supabase.ts
+/scripts/isi-sandi-lama.ts
+# fixture data pegawai (sudah tercakup *.json, ditegaskan di sini)
+/src/fixtures/
+# pengenal proyek Supabase lokal
+/supabase/.temp/
+/supabase/.branches/
+# skrip uji sementara
+/scripts/_*
+
 # file JSON tidak boleh ke GitHub, kecuali konfigurasi standar proyek
 *.json
 !/package.json

@@ -8,7 +8,7 @@
     "build": "node node_modules/next/dist/bin/next build",
     "start": "node node_modules/next/dist/bin/next start",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
-    "test": "node node_modules/tsx/dist/cli.mjs --test tests/unit/report.test.ts tests/unit/time.test.ts tests/unit/validate.test.ts tests/unit/evidence.test.ts tests/unit/caching-transport.test.ts tests/unit/jadwal.test.ts tests/unit/pengingat.test.ts",
+    "test": "node node_modules/tsx/dist/cli.mjs --test tests/unit/report.test.ts tests/unit/time.test.ts tests/unit/validate.test.ts tests/unit/evidence.test.ts tests/unit/caching-transport.test.ts tests/unit/jadwal.test.ts tests/unit/pengingat.test.ts tests/unit/sync.test.ts",
     "setup-sheet": "node node_modules/tsx/dist/cli.mjs scripts/setup-sheet.ts",
     "authorize-drive": "node node_modules/tsx/dist/cli.mjs scripts/authorize-drive.ts",
     "export-fixture": "python scripts/export-fixture.py",
@@ -19,6 +19,8 @@
   "dependencies": {
     "@googleapis/drive": "25.0.0",
     "@googleapis/sheets": "17.0.0",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
     "docx": "9.16.2",
     "exceljs": "4.4.0",
     "next": "15.5.29",
@@ -31,6 +33,7 @@
     "@types/node": "22.15.3",
     "@types/react": "19.1.9",
     "@types/react-dom": "19.1.7",
+    "supabase": "^3.5.0",
     "tsx": "4.20.3",
     "typescript": "5.9.2"
   }

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type InputHTMLAttributes } from "react";
-import { changePinAction, loginAction } from "@/app/actions";
+import { loginAction } from "@/app/actions";
 import { Field } from "./Dialog";
 import { useRunner } from "./use-runner";
 
@@ -53,46 +53,6 @@ export function LoginForm({ names }: { names: readonly string[] }) {
       <p className="note" style={{ marginTop: 14 }}>
         Lupa kata sandi? Hubungi Admin Customer Service Division.
       </p>
-    </form>
-  );
-}
-
-export function ChangePinForm({ forced }: { forced: boolean }) {
-  const router = useRouter();
-  const { pending, errors, run } = useRunner();
-  const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [again, setAgain] = useState("");
-  const [mismatch, setMismatch] = useState(false);
-  const digits = (v: string) => v.replace(/\s/g, "").slice(0, 64);
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (next !== again) { setMismatch(true); return; }
-        setMismatch(false);
-        run(() => changePinAction(current, next), () => router.replace("/"));
-      }}
-    >
-      {forced && (
-        <p className="banner warn" style={{ marginBottom: 16 }}>
-          Kata sandi Anda diatur oleh admin. Buat kata sandi baru yang hanya Anda yang tahu sebelum melanjutkan.
-        </p>
-      )}
-      <Field label="Kata sandi saat ini" error={errors.current}>
-        <PasswordInput autoComplete="current-password" value={current} onChange={(e) => setCurrent(digits(e.target.value))} required />
-      </Field>
-      <Field label="Kata sandi baru (min. 6 karakter)" error={errors.next}>
-        <PasswordInput autoComplete="new-password" value={next} onChange={(e) => setNext(digits(e.target.value))} required />
-      </Field>
-      <Field label="Ulangi kata sandi baru" error={mismatch ? "Kedua kata sandi baru tidak sama." : undefined}>
-        <PasswordInput autoComplete="new-password" value={again} onChange={(e) => setAgain(digits(e.target.value))} required />
-      </Field>
-      {errors.form && <p className="err" role="alert">{errors.form}</p>}
-      <button className="btn go big" disabled={pending || current.length < 6 || next.length < 6 || again.length < 6}>
-        {pending ? "Menyimpan…" : "Simpan kata sandi baru"}
-      </button>
     </form>
   );
 }

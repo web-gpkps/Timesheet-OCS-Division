@@ -96,7 +96,7 @@ function ConfirmDelete({
 
 // ── People ────────────────────────────────────────────────────────────────
 
-export function PeoplePanel({ people, viewerName }: { people: readonly PersonRow[]; viewerName: string }) {
+export function PeoplePanel({ people }: { people: readonly PersonRow[] }) {
   const [editing, setEditing] = useState<PersonRow | "new" | null>(null);
   const [pinFor, setPinFor] = useState<PersonRow | null>(null);
 
@@ -114,7 +114,6 @@ export function PeoplePanel({ people, viewerName }: { people: readonly PersonRow
           </thead>
           <tbody>
             {people.map((p) => {
-              const managerLocked = (p.role === "head" || p.role === "admin") && p.name !== viewerName;
               return (
                 <tr key={p.name}>
                   <td data-label="Nama"><b style={{ fontWeight: 600 }}>{p.name}</b></td>
@@ -123,7 +122,7 @@ export function PeoplePanel({ people, viewerName }: { people: readonly PersonRow
                   <td data-label="Jam/hari" className="num">{p.hoursPerDay}</td>
                   <td data-label="Akun">
                     {!p.role ? <span className="sub">—</span> : !p.active ? <span className="mark tertunda">Nonaktif</span> : p.hasPin ? (
-                      <span className={`mark ${p.mustChangePin ? "proses" : "selesai"}`}>{p.mustChangePin ? "Menunggu diganti pemilik" : "Aktif"}</span>
+                      <span className="mark selesai">Aktif</span>
                     ) : <span className="mark proses">Belum punya kata sandi</span>}
                   </td>
                   <td className="act">
@@ -132,8 +131,7 @@ export function PeoplePanel({ people, viewerName }: { people: readonly PersonRow
                       <button
                         className="btn small"
                         aria-label={`Atur kata sandi ${p.name}`}
-                        disabled={!p.role || managerLocked}
-                        title={managerLocked ? "Kata sandi manajer hanya bisa diganti pemiliknya" : undefined}
+                        disabled={!p.role}
                         onClick={() => setPinFor(p)}
                       >
                         Atur kata sandi
@@ -151,7 +149,7 @@ export function PeoplePanel({ people, viewerName }: { people: readonly PersonRow
         agar pekerjaan lamanya tetap tercatat atas namanya.
       </p>
       <PersonDialog target={editing} onClose={() => setEditing(null)} />
-      <PinDialog person={pinFor} onClose={() => setPinFor(null)} viewerName={viewerName} />
+      <PinDialog person={pinFor} onClose={() => setPinFor(null)} />
     </section>
   );
 }
@@ -230,7 +228,7 @@ function PersonDialog({ target, onClose }: { target: PersonRow | "new" | null; o
   );
 }
 
-function PinDialog({ person, onClose, viewerName }: { person: PersonRow | null; onClose: () => void; viewerName: string }) {
+function PinDialog({ person, onClose }: { person: PersonRow | null; onClose: () => void }) {
   const { pending, errors, run, clear } = useRunner();
   const [pin, setPin] = useState("");
   const [seen, setSeen] = useState<string | null>(null);
@@ -241,14 +239,13 @@ function PinDialog({ person, onClose, viewerName }: { person: PersonRow | null; 
     setPin("");
     setDone(false);
   }
-  const own = person?.name === viewerName;
 
   return (
     <Dialog
       open={person !== null}
       onClose={onClose}
       title={`Atur kata sandi ${person?.name ?? ""}`}
-      description={own ? "Kata sandi baru langsung berlaku." : "Pegawai wajib menggantinya saat masuk pertama kali."}
+      description="Hanya admin yang dapat mengganti kata sandi. Kata sandi baru langsung berlaku; sampaikan kepada pemiliknya."
       footer={
         done ? (
           <button className="btn go" onClick={onClose}>Selesai</button>
