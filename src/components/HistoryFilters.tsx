@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { PeriodFields, usePeriod, type PeriodInit, type PeriodPick } from "./PeriodFields";
 
 /**
@@ -37,10 +37,14 @@ export function HistoryFilters({
   const [nama, setNama] = useState(person);
   const [stat, setStat] = useState(status);
 
-  // Tombol kembali atau tautan mengganti alamat: isian ikut menyesuaikan.
-  const sig = `${allInitial}|${initial.periode}|${initial.tanggal}|${initial.bulan}|${initial.tahun}|${person}|${status}`;
+  // Tombol kembali atau tautan mengganti alamat: isian ikut menyesuaikan. Alamat hasil pilihan kita sendiri dilewati, supaya ketikan
+  // yang sedang berjalan tidak ditimpa oleh jawaban server yang lebih lama.
+  const pushed = useRef<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { setPeriode, setTanggal, setBulan, setTahun } = p;
   useEffect(() => {
+    if (pushed.current === current) return;
+    pushed.current = null;
     setAll(allInitial);
     if (initial.periode) setPeriode(initial.periode);
     if (initial.tanggal) setTanggal(initial.tanggal);
@@ -49,7 +53,8 @@ export function HistoryFilters({
     setNama(person);
     setStat(status);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig]);
+  }, [current]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
   function go(over: Partial<PeriodPick> & { all?: boolean; nama?: string; status?: string }) {
     const s = { all, periode: p.periode, tanggal: p.tanggal, bulan: p.bulan, tahun: p.tahun, nama, status: stat, ...over };
@@ -63,8 +68,10 @@ export function HistoryFilters({
     }
     if (s.nama) q.set("nama", s.nama);
     if (s.status) q.set("status", s.status);
-    if (q.toString() === current) return;
-    startTransition(() => router.push(`/riwayat?${q.toString()}`));
+    const qs = q.toString();
+    if (qs === (pushed.current ?? current)) return;
+    pushed.current = qs;
+    startTransition(() => router.push(`/riwayat?${qs}`));
   }
 
   return (
@@ -73,8 +80,13 @@ export function HistoryFilters({
         <div className="ring-period hist-period">
           <PeriodFields
             p={p}
-            allOption={{ active: all, onSelect: () => { setAll(true); go({ all: true }); } }}
-            onCommit={(next) => { setAll(false); go({ ...next, all: false }); }}
+            allOption={{ active: all, onSelect: () => { setAll(true); if (timer.current) clearTimeout(timer.current); go({ all: true }); } }}
+            onCommit={(next, immediate) => {
+              setAll(false);
+              if (timer.current) clearTimeout(timer.current);
+              if (immediate) go({ ...next, all: false });
+              else timer.current = setTimeout(() => go({ ...next, all: false }), 450);
+            }}
           />
         </div>
       </div>

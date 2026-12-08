@@ -74,6 +74,15 @@ export function useDismiss(open: boolean, close: () => void, box: RefObject<HTML
   }, [open, close, box]);
 }
 
+/** Isian sudah lengkap dan tahunnya masuk akal (2000 ke atas); mengetik tahun melewati 0002, 0020, 0202 dulu. */
+const DATE_SHAPE = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
+const MONTH_SHAPE = new RegExp("^[0-9]{4}-[0-9]{2}$");
+const YEAR_SHAPE = new RegExp("^[0-9]{4}$");
+
+function plausible(value: string, shape: RegExp): boolean {
+  return shape.test(value) && Number(value.slice(0, 4)) >= 2000;
+}
+
 export interface PeriodPick {
   periode: Periode;
   tanggal: string;
@@ -84,8 +93,9 @@ export interface PeriodPick {
 /**
  * Pilihan rentang berikut tanggal acuannya.
  * `allOption`: tombol "Semua" di depan (tanpa batas tanggal), dipakai Riwayat dan Download Excel.
- * `onCommit`: dipanggil begitu pilihan berubah (tombol periode ditekan, tanggal atau bulan dipilih, tahun diselesaikan lewat Enter atau
- * pindah isian), supaya halaman bisa langsung menyaring tanpa tombol Terapkan.
+ * `onCommit`: dipanggil begitu pilihan berubah, supaya halaman bisa langsung menyaring tanpa tombol Terapkan. `immediate` benar untuk
+ * tombol periode dan Enter/pindah isian; salah untuk ketikan di isian tanggal, bulan, atau tahun (penerima sebaiknya menunggu sebentar,
+ * karena mengetik 2026 melewati 0002, 0020, 0202 lebih dulu). Tahun di bawah 2000 tidak pernah dikirim.
  */
 export function PeriodFields({
   p,
@@ -94,7 +104,7 @@ export function PeriodFields({
 }: {
   p: PeriodState;
   allOption?: { active: boolean; onSelect: () => void };
-  onCommit?: (next: PeriodPick) => void;
+  onCommit?: (next: PeriodPick, immediate: boolean) => void;
 }) {
   const { periode, valid, cakupan } = p;
   const all = allOption?.active ?? false;
@@ -116,7 +126,7 @@ export function PeriodFields({
             className={!all && periode === o.key ? "on" : undefined}
             onClick={() => {
               p.setPeriode(o.key);
-              onCommit?.({ ...cur, periode: o.key });
+              onCommit?.({ ...cur, periode: o.key }, true);
             }}
           >
             {o.label}
@@ -138,7 +148,7 @@ export function PeriodFields({
                 value={p.tanggal}
                 onChange={(e) => {
                   p.setTanggal(e.target.value);
-                  if (/^d{4}-d{2}-d{2}$/.test(e.target.value)) onCommit?.({ ...cur, tanggal: e.target.value });
+                  if (plausible(e.target.value, DATE_SHAPE)) onCommit?.({ ...cur, tanggal: e.target.value }, false);
                 }}
               />
             )}
@@ -148,7 +158,7 @@ export function PeriodFields({
                 value={p.bulan}
                 onChange={(e) => {
                   p.setBulan(e.target.value);
-                  if (/^d{4}-d{2}$/.test(e.target.value)) onCommit?.({ ...cur, bulan: e.target.value });
+                  if (plausible(e.target.value, MONTH_SHAPE)) onCommit?.({ ...cur, bulan: e.target.value }, false);
                 }}
               />
             )}
@@ -159,11 +169,11 @@ export function PeriodFields({
                 min={2020}
                 max={2100}
                 onChange={(e) => p.setTahun(e.target.value)}
-                onBlur={() => /^d{4}$/.test(p.tahun) && onCommit?.(cur)}
+                onBlur={() => plausible(p.tahun, YEAR_SHAPE) && onCommit?.(cur, true)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && /^d{4}$/.test(p.tahun)) {
+                  if (e.key === "Enter" && plausible(p.tahun, YEAR_SHAPE)) {
                     e.preventDefault();
-                    onCommit?.(cur);
+                    onCommit?.(cur, true);
                   }
                 }}
               />
