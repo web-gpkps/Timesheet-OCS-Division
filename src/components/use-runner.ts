@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import type { ActionResult } from "@/app/actions";
+import { OFFLINE_MESSAGE, isOffline } from "@/lib/online";
 import { useToast } from "./Toast";
 
 export type Errors = Record<string, string>;
@@ -32,6 +33,12 @@ export function useRunner() {
 
   const run = useCallback(
     (work: () => Promise<ActionResult>, onOk?: () => void, options?: RunOptions) => {
+      // Offline: tidak ada yang boleh diubah. Pemeriksaan ini di satu pintu yang dilewati semua tombol simpan.
+      if (isOffline()) {
+        setErrors({ form: OFFLINE_MESSAGE });
+        toast(OFFLINE_MESSAGE);
+        return;
+      }
       startTransition(async () => {
         setErrors({});
         let result: ActionResult;

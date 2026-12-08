@@ -62,5 +62,6 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/|favicon|gapura-logo\\.png|.*\\.(?:png|jpg|svg|ico|webp)$).*)"],
+  // Berkas PWA (service worker, manifest, halaman offline) harus terbuka tanpa login: browser mengambilnya sebelum/di luar sesi.
+  matcher: ["/((?!_next/|favicon|gapura-logo\\.png|sw\\.js$|manifest\\.webmanifest$|offline\\.html$|.*\\.(?:png|jpg|svg|ico|webp)$).*)"],
 };

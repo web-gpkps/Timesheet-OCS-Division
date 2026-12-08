@@ -19,6 +19,8 @@ const csp = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // Build uji PWA berdampingan dengan dev server (mis. NEXT_DIST_DIR=.next-pwa) tanpa berbagi folder .next.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   reactStrictMode: true,
   poweredByHeader: false,
   // Pindah menu bolak-balik dalam 30 detik memakai halaman yang sudah dimuat (tanpa baca ulang Sheet);
@@ -27,6 +29,14 @@ const nextConfig: NextConfig = {
   experimental: { staleTimes: { dynamic: 30, static: 30 } },
   async headers() {
     return [
+      // Service worker tidak boleh di-cache browser/CDN supaya pembaruan langsung dipakai; cakupan seluruh situs.
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
       {
         source: "/:path*",
         headers: [

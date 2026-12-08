@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a7f59">
+<meta name="robots" content="noindex">
+<title>Tidak ada koneksi · Timesheet OCS</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    min-height: 100vh; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr;
+    background: #fbfdfc; color: #15302a; font: 16px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  header {
+    background: linear-gradient(100deg, #06694b 0%, #08704c 55%, #0a7852 100%); border-bottom: 3px solid #b9d84a;
+    padding: calc(14px + env(safe-area-inset-top)) 20px 14px;
+  }
+  header img { display: block; height: 36px; width: auto; }
+  main { display: grid; align-content: start; justify-items: start; gap: 14px; padding: 28px 22px calc(28px + env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; width: 100%; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: #f6dcd5; color: #8f2a15; font-weight: 700; font-size: 14px; }
+  .chip svg { width: 18px; height: 18px; flex: none; }
+  h1 { margin: 0; font-size: clamp(28px, 8vw, 36px); line-height: 1.1; font-weight: 800; letter-spacing: .005em; }
+  p { margin: 0; color: #4f675d; }
+  ul { margin: 0; padding-left: 20px; color: #4f675d; }
+  button {
+    min-height: 48px; padding: 0 22px; border: 0; border-radius: 4px; background: #06694b; color: #fff;
+    font: inherit; font-weight: 700; cursor: pointer; margin-top: 6px;
+  }
+  button:focus-visible { outline: 3px solid #0b63ce; outline-offset: 2px; }
+  .state { min-height: 22px; font-size: 14px; color: #4f675d; }
+</style>
+</head>
+<body>
+<header><img src="/gapura-logo-putih.png" alt="Gapura Angkasa" width="67" height="36"></header>
+<main>
+  <span class="chip" role="status">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 4-2.6M22 8.8a15 15 0 0 0-9.5-4.7M5 12.9a10 10 0 0 1 3.3-2M19 12.9a10 10 0 0 0-2.4-1.8M8.5 16.4a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/></svg>
+    Offline
+  </span>
+  <h1>Tidak ada koneksi internet</h1>
+  <p>Timesheet membaca dan menyimpan data langsung di server, jadi aplikasi belum bisa dipakai tanpa internet. Data yang sudah tersimpan aman.</p>
+  <ul>
+    <li>Periksa Wi-Fi atau paket data.</li>
+    <li>Matikan mode pesawat bila menyala.</li>
+  </ul>
+  <button type="button" id="retry">Coba lagi</button>
+  <div class="state" id="state" role="status"></div>
+</main>
+<script>
+  var state = document.getElementById("state");
+  function go() { location.replace("/"); }
+  function retry() {
+    state.textContent = "Memeriksa koneksi...";
+    fetch("/offline.html", { method: "HEAD", cache: "no-store" })
+      .then(go)
+      .catch(function () { state.textContent = "Masih belum tersambung."; });
+  }
+  document.getElementById("retry").addEventListener("click", retry);
+  window.addEventListener("online", retry);
+  setInterval(function () { if (navigator.onLine) retry(); }, 6000);
+</script>
+</body>
+</html>

@@ -717,3 +717,78 @@ td .flag { display: block; font-size: 11px; font-weight: 600; line-height: 1.2; 
 .upload-result p { margin: 0; max-width: 34em; color: var(--tarmac); overflow-wrap: anywhere; }
 @keyframes upload-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .upload-result-ico { animation: none; } }
+
+/* ── PWA dan ponsel ──────────────────────────────────────────────────────────────
+ * Aplikasi bisa dipasang di layar utama (src/app/manifest.ts, public/sw.js). Di ponsel menu pindah ke bilah bawah,
+ * area aman (poni, bilah gestur) dihormati, dan saat offline muncul pita merah (PwaClient) dengan tombol simpan diredupkan. */
+html { -webkit-tap-highlight-color: transparent; }
+a, button, summary, label, input, select, textarea { touch-action: manipulation; }
+body { overscroll-behavior-x: none; }
+/* Safari iOS memperbesar layar bila huruf kolom isian < 16px; di layar sentuh pakai 16px. */
+@media (pointer: coarse) { input, select, textarea { font-size: 16px; } }
+
+/* Pita status koneksi: menempel di atas semua halaman, di bawah poni. */
+.netbar { position: sticky; top: 0; z-index: 70; display: flex; align-items: center; justify-content: center; gap: 10px; padding: calc(9px + env(safe-area-inset-top)) 16px 9px; font-size: 14px; line-height: 1.35; text-align: left; color: #fff; }
+.netbar b { font-weight: 800; }
+.netbar svg { flex: none; }
+.netbar.off { background: var(--red); }
+.netbar.ok { background: var(--green-deep); }
+/* Offline: tombol yang menyimpan data diredupkan dan tidak bisa ditekan (aksi juga diblokir di kode). */
+html[data-offline="on"] :is(.btn.go, .btn.stop, .btn.danger, button[type="submit"]):not([data-offline-ok]) { opacity: .45; cursor: not-allowed; }
+@media (max-width: 640px) { html[data-offline="on"] .topbar { padding-top: 8px; } }
+
+/* Lembar ajakan pasang aplikasi (InstallSheet): di atas bilah menu bawah, halaman tetap bisa dipakai. */
+.install-sheet { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 45; display: flex; gap: 12px; align-items: flex-start; max-width: 480px; margin: 0 auto; padding: 14px; background: var(--paper); border: 1px solid var(--line); border-top: 3px solid var(--lime); border-radius: var(--r); box-shadow: 0 12px 34px rgba(6, 60, 44, .28); }
+.install-icon { flex: none; width: 44px; height: 44px; border-radius: 10px; }
+.install-text { display: grid; gap: 6px; min-width: 0; }
+.install-text h2 { font-size: 15px; font-weight: 700; line-height: 1.25; }
+.install-text p { font-size: 14px; color: var(--muted); }
+.install-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; color: var(--tarmac); }
+.install-steps li { display: flex; align-items: center; gap: 8px; }
+.install-steps svg { flex: none; color: var(--green-ink); }
+.install-actions { display: flex; gap: 8px; margin-top: 4px; }
+.install-actions .btn.small { min-height: 40px; padding: 0 14px; }
+
+/* Bilah menu bawah: hanya di ponsel. */
+.tabbar { display: none; }
+@media (max-width: 640px) {
+  .topbar { flex-wrap: nowrap; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left)); min-height: 0; }
+  .topbar .nav, .who .present-toggle { display: none; }
+  .brand { gap: 8px; min-width: 0; }
+  .brand img { height: 30px; }
+  .brand b { font-size: 19px; overflow: hidden; text-overflow: ellipsis; }
+  .who { flex-wrap: nowrap; gap: 8px; padding-bottom: 0; margin-left: auto; }
+  /* Nama dan peran tetap dibacakan pembaca layar; yang tampil hanya lencana inisial. */
+  .who-me { padding: 3px; order: 0; }
+  .who-me .who-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .page { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+    background: var(--paper); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(6, 60, 44, .12);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .tabbar a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 7px 2px 6px; color: var(--muted); text-decoration: none; font-size: 12px; font-weight: 600; line-height: 1.1; }
+  .tabbar a svg { width: 24px; height: 24px; }
+  .tabbar a[aria-current="page"] { color: var(--green-ink); }
+  .tabbar a[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 24%; right: 24%; height: 3px; border-radius: 0 0 3px 3px; background: var(--green); }
+  .tabbar a:active { background: var(--green-wash); }
+  .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .gate-art { padding-top: calc(20px + env(safe-area-inset-top)); }
+  .gate-form { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 370px) { .brand b { display: none; } }
+/* Layar sentuh lebar (tablet) tetap memakai menu atas; lembar pasang tidak perlu mengangkat di atas bilah bawah. */
+@media (min-width: 641px) { .install-sheet { bottom: 16px; left: auto; right: 16px; margin: 0; } }
+@media (display-mode: standalone) { .page { padding-top: clamp(14px, 2.4vw, 30px); } }
+html[data-present] .tabbar, html[data-present] .install-sheet { display: none !important; }
+@media print { .tabbar, .netbar, .install-sheet { display: none !important; } }
+/* Ponsel: kartu angka dua kolom (bukan satu per baris) supaya ringkasan terlihat tanpa menggulir jauh. */
+@media (max-width: 640px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi { padding: 10px 12px 12px; }
+  .kpi .n { font-size: 32px; }
+  .kpi .l { font-size: 13px; }
+  .filters { gap: 10px; }
+}
+/* Halaman tanpa bilah bawah (login): lembar pasang turun ke tepi layar. */
+body:not(:has(.tabbar)) .install-sheet { bottom: calc(12px + env(safe-area-inset-bottom)); }
