@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import { formatDateShort, formatHours } from "@/lib/time";
 import type { ActivityOption } from "./ActivitySelect";
+import { continueEntryAction } from "@/app/actions";
 import { Dialog } from "./Dialog";
 import { ProgressDialog, ProgressMini } from "./ProgressLog";
+import { useRunner } from "./use-runner";
 import {
   DeleteEntryDialog,
   EntryEditor,
@@ -31,6 +33,8 @@ export function EntriesTable({
   allowCreate = true,
   dimDone = false,
   onFinish,
+  allowContinue = false,
+  busy = false,
 }: {
   entries: readonly EntryRow[];
   activities: readonly ActivityOption[];
@@ -50,7 +54,13 @@ export function EntriesTable({
   dimDone?: boolean;
   /** Akhiri pekerjaan yang sedang berjalan (hanya milik sendiri, hari ini). */
   onFinish?: (id: string) => void;
+  /** Tampilkan tombol Teruskan pada pekerjaan Tertunda milik sendiri (membuka timer baru untuk pekerjaan yang sama). */
+  allowContinue?: boolean;
+  /** Sudah ada pekerjaan berjalan, jadi Teruskan ditahan. */
+  busy?: boolean;
 }) {
+  const cont = useRunner();
+  const [continuingId, setContinuingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [evidenceId, setEvidenceId] = useState<string | null>(null);
@@ -147,6 +157,20 @@ export function EntriesTable({
                     <div className="row-acts">
                       {canChange(e) && onFinish && e.running && e.name === viewerName && e.date === today && (
                         <button className="btn small stop wide" aria-label={`Akhiri pekerjaan ${rowContext(e)}`} onClick={() => onFinish(e.id)}>Akhiri pekerjaan</button>
+                      )}
+                      {allowContinue && e.status === "Tertunda" && e.name === viewerName && e.endSecs !== null && (
+                        <>
+                          <button
+                            className="btn small go mulai wide"
+                            aria-label={`Teruskan ${rowContext(e)}`}
+                            disabled={busy || cont.pending}
+                            title={busy ? "Selesaikan pekerjaan yang sedang berjalan dulu" : "Buka timer baru untuk melanjutkan pekerjaan ini"}
+                            onClick={() => { setContinuingId(e.id); cont.run(() => continueEntryAction(e.id), undefined, { success: "Pekerjaan diteruskan, timer berjalan." }); }}
+                          >
+                            Teruskan
+                          </button>
+                          {continuingId === e.id && cont.errors.form && <p className="err" role="alert">{cont.errors.form}</p>}
+                        </>
                       )}
                       <div className="acts-cols">
                         <div className="acts-col">

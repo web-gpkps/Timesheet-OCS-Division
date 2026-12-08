@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/AppShell";
+import { MobileCollapse } from "@/components/MobileCollapse";
 import { TodayBoard } from "@/components/TodayBoard";
 import { readEntries, toViews } from "@/data/entries";
 import { readAgenda } from "@/data/jadwal";
@@ -142,11 +143,7 @@ export default async function TodayPage() {
     }));
 
   const summary = (
-    <section key="summary" className="panel" aria-label="Ringkasan hari ini">
-      <header>
-        <h2>Ringkasan Anda</h2>
-        <span className="note">Acuan {target} jam kerja efektif</span>
-      </header>
+    <MobileCollapse key="summary" title="Ringkasan Anda" note={`Acuan ${target} jam kerja efektif`} label="Ringkasan hari ini" id="ringkasan-body">
       <div className="body">
         <div className="row" style={{ alignItems: "baseline", gap: 10 }}>
           <span className="big-n">{formatHours(doneHours)}</span>
@@ -169,7 +166,7 @@ export default async function TodayPage() {
           <p className="banner ok" style={{ marginTop: 14 }}>Pekerjaan hari ini sudah tercatat.</p>
         )}
       </div>
-    </section>
+    </MobileCollapse>
   );
 
   return (

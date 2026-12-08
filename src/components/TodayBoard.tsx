@@ -7,6 +7,7 @@ import { AgendaPanel, type AgendaItem, type RoutineHistoryItem } from "./AgendaP
 import { DayWatch } from "./DayWatch";
 import { EntriesTable } from "./EntriesTable";
 import type { EntryRow } from "./EntryDialogs";
+import { MobileCollapse } from "./MobileCollapse";
 import { Ribbon, type RibbonLane } from "./Ribbon";
 import { TimerPanel, type RunningInfo } from "./TimerPanel";
 import type { TodoItem } from "./TodoPanel";
@@ -47,7 +48,6 @@ export function TodayBoard({
 }) {
   const [requestEdit, setRequestEdit] = useState<{ id: string; nonce: number } | null>(null);
   const [finishRequest, setFinishRequest] = useState<{ nonce: number } | null>(null);
-  const [showTimeline, setShowTimeline] = useState(false);
 
   return (
     <div className="stack">
@@ -63,19 +63,15 @@ export function TodayBoard({
           finishRequest={finishRequest}
         />
         <div className="stack">
-          {/* Di HP garis waktu disembunyikan dulu (tombol Lihat); di layar lebar selalu tampil. Pengaturan hanya lewat CSS. */}
-          <section className={`panel tl-panel${showTimeline ? "" : " tl-collapsed"}`} aria-label="Garis waktu">
-            <header>
-              <h2>Garis waktu hari ini</h2>
-              <span className="note">{showPerson ? "Seluruh tim yang bisa Anda lihat" : "Pekerjaan Anda"}</span>
-              <button type="button" className="btn small ghost tl-toggle" aria-expanded={showTimeline} aria-controls="tl-body" onClick={() => setShowTimeline((v) => !v)}>
-                {showTimeline ? "Sembunyikan" : "Lihat"}
-              </button>
-            </header>
-            <div id="tl-body" className="tl-body">
-              <Ribbon lanes={lanes} serverEpoch={serverEpoch} isToday viewerName={viewerName} />
-            </div>
-          </section>
+          {/* Di HP garis waktu disembunyikan dulu (tombol Lihat); di layar lebar selalu tampil. */}
+          <MobileCollapse
+            title="Garis waktu hari ini"
+            note={showPerson ? "Seluruh tim yang bisa Anda lihat" : "Pekerjaan Anda"}
+            label="Garis waktu"
+            id="tl-body"
+          >
+            <Ribbon lanes={lanes} serverEpoch={serverEpoch} isToday viewerName={viewerName} />
+          </MobileCollapse>
           {summary}
         </div>
       </div>
@@ -102,6 +98,8 @@ export function TodayBoard({
             emptyHint="Tekan Mulai pada panel jam, atau mulai dari rencana kerja."
             requestEdit={requestEdit}
             onFinish={() => setFinishRequest({ nonce: Date.now() })}
+            allowContinue
+            busy={running !== null}
           />
         </div>
       </section>

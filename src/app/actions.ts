@@ -25,6 +25,7 @@ import {
   editProgress,
   finishEntry,
   readEntries,
+  readEntriesFresh,
   startEntry,
   updateEntry,
 } from "@/data/entries";
@@ -33,7 +34,7 @@ import { readMaster } from "@/data/master";
 import { setRutinDone } from "@/data/rutin";
 import { completeSourceOfEntry } from "@/data/selesai-otomatis";
 import { carryOverTertunda } from "@/data/tertunda";
-import { cancelTodo, createTodo } from "@/data/todos";
+import { cancelTodo, createTodo, readTodosFresh } from "@/data/todos";
 import { validateProgress } from "@/domain/progress";
 import { AGENDA_STATUSES, type AgendaStatus } from "@/domain/jadwal";
 import { isManager } from "@/domain/access";
@@ -125,6 +126,36 @@ export async function finishAction(id: string, raw: unknown): Promise<ActionResu
     if (!result.ok) return result;
     if (result.value) await carryOverTertunda(id);
     if (before) await completeSourceOfEntry(user, before);
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+/**
+ * "Teruskan" pada pekerjaan Tertunda milik sendiri: membuka timer baru dengan kegiatan dan uraian yang sama. Bila ada rencana
+ * (To Do) terbuka yang sama, rencana itu dipakai (ditandai Berjalan, lalu Selesai saat pekerjaan selesai) supaya tidak tersisa
+ * ganda. Agenda dan rutin asalnya ikut selesai otomatis lewat pencocokan uraian saat timer diakhiri Selesai.
+ */
+export async function continueEntryAction(id: string): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof id !== "string" || !id) return failure("Pekerjaan tidak valid.");
+  return guarded(async () => {
+    const [master, entries, todos] = await Promise.all([readMaster(), readEntriesFresh(), readTodosFresh()]);
+    const entry = entries.find((e) => e.id === id);
+    if (!entry) return failure("Pekerjaan tidak ditemukan.");
+    if (entry.name !== user.name) return failure("Hanya pemilik pekerjaan yang bisa meneruskannya.");
+    if (entry.status !== "Tertunda" || entry.endSecs === null) return failure("Hanya pekerjaan Tertunda yang bisa diteruskan.");
+    const plan = todos.find(
+      (t) =>
+        t.name === user.name &&
+        (t.status === "Belum" || t.status === "Berjalan") &&
+        t.activity === entry.activity &&
+        t.description === entry.description,
+    );
+    const parsed = validateStart({ activity: entry.activity, description: entry.description, todoId: plan?.id }, master.activities);
+    if (!parsed.ok) return parsed;
+    const result = await startEntry(user, parsed.value);
+    if (!result.ok) return result;
     refresh();
     return { ok: true as const };
   });

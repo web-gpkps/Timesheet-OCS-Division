@@ -349,9 +349,9 @@ table.t tr.done .sub { color: #7a817c; }
 .filedrop.has-file { cursor: default; border-style: solid; border-width: 1px; border-color: var(--line); background: #fff; padding: 10px 12px; }
 .filedrop-thumb { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: #eef3f0; }
 /* Tombol aksi baris pekerjaan (Update Progress, Upload Evidence, Koreksi, Hapus): samar sampai baris disorot atau difokus. "Akhiri pekerjaan" tetap jelas. */
-table.t .row-acts .btn:not(.stop) { opacity: .42; transition: opacity .15s; }
+table.t .row-acts .btn:not(.stop):not(.mulai) { opacity: .42; transition: opacity .15s; }
 table.t tr:hover .row-acts .btn, table.t tr:focus-within .row-acts .btn { opacity: 1; }
-@media (hover: none) { table.t .row-acts .btn:not(.stop) { opacity: .65; } }
+@media (hover: none) { table.t .row-acts .btn:not(.stop):not(.mulai) { opacity: .65; } }
 /* Tombol pembatalan (Urungkan/Kembalikan pada yang sudah selesai): samar sampai baris disorot, agar tidak terpencet tanpa sengaja. */
 .todo.agenda .btn.quiet { background: transparent; border-color: transparent; color: #7b807c; font-weight: 500; opacity: .4; transition: opacity .15s; }
 .todo.agenda li:hover .btn.quiet, .todo.agenda li:focus-within .btn.quiet, .todo.agenda .btn.quiet:focus-visible { opacity: 1; border-color: var(--line); }
