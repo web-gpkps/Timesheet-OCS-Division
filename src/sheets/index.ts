@@ -80,8 +80,29 @@ function offlineJadwal(): CellValue[][] {
   }
 }
 
+/**
+ * Data uji lokal (opsional): bila DUMMY_LOKAL=1, cadangan di docs/data-dummy-lokal/dummy-lokal.json (dibuat scripts/dummy-lokal.ts)
+ * dimuat ke memori server offline: baris DUMMY di Input Harian dan SIMULASI di Jadwal / Rutin Selesai. Tidak pernah menyentuh
+ * Database asli, dan ditolak di Vercel. Tanpa berkas atau tanpa variabel itu hasilnya kosong.
+ */
+function dummyLokal(): { input: CellValue[][]; jadwal: CellValue[][]; rutin: CellValue[][] } {
+  const kosong = { input: [], jadwal: [], rutin: [] };
+  if (process.env.DUMMY_LOKAL !== "1" || process.env.VERCEL) return kosong;
+  try {
+    const j = JSON.parse(readFileSync(join(process.cwd(), "docs", "data-dummy-lokal", "dummy-lokal.json"), "utf-8")) as {
+      input: { sel: CellValue[] }[];
+      jadwal: { sel: CellValue[] }[];
+      rutinSelesai: { sel: CellValue[] }[];
+    };
+    return { input: j.input.map((r) => r.sel), jadwal: j.jadwal.map((r) => r.sel), rutin: j.rutinSelesai.map((r) => r.sel) };
+  } catch {
+    return kosong;
+  }
+}
+
 function offlineSheet(): Record<string, CellValue[][]> {
   const m = loadFixture();
+  const uji = dummyLokal();
   const blank = (n: number): CellValue[][] => Array.from({ length: n }, () => []);
   const pegawai: CellValue[][] = [
     ["DAFTAR PEGAWAI OCS"], [""], [""],
@@ -110,14 +131,14 @@ function offlineSheet(): Record<string, CellValue[][]> {
       .map((p, i) => [p[0]!, roles[i] ?? "Analyst", hashPin(OFFLINE_DEMO_PIN), "TIDAK", 0, 0, "", "YA"] as CellValue[]),
   ];
   return {
-    [TAB.input]: [[], [], [], INPUT_HEADER, ...fakeInputRows(fakeRowCount(), m.pegawai.map((p) => String(p[0])).filter(Boolean))],
+    [TAB.input]: [[], [], [], INPUT_HEADER, ...fakeInputRows(fakeRowCount(), m.pegawai.map((p) => String(p[0])).filter(Boolean)), ...uji.input],
     [TAB.pegawai]: pegawai,
     [TAB.kegiatan]: kegiatan,
     [TAB.libur]: libur,
     [TAB.laporan]: laporan,
     [TAB.todo]: [TODO_HEADER],
-    [TAB.jadwal]: offlineJadwal(),
-    [TAB.rutinSelesai]: [[...RUTIN_HEADER]],
+    [TAB.jadwal]: [...offlineJadwal(), ...uji.jadwal],
+    [TAB.rutinSelesai]: [[...RUTIN_HEADER], ...uji.rutin],
     [TAB.akun]: akun,
     [TAB.log]: [LOG_HEADER],
   };
