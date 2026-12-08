@@ -30,12 +30,13 @@ export function usePeriod(today: string, month: string, year: number, initial: P
   const [bulan, setBulan] = useState(start.bulan ?? month);
   const [tahun, setTahun] = useState(start.tahun ?? String(year));
 
+  // Tahun di bawah 2000 dianggap belum selesai diketik (0002, 0020, 0202 muncul dulu saat mengetik 2026).
   const valid =
     periode === "harian" || periode === "mingguan"
-      ? /^\d{4}-\d{2}-\d{2}$/.test(tanggal)
+      ? plausible(tanggal, DATE_SHAPE)
       : periode === "bulanan"
-        ? /^\d{4}-\d{2}$/.test(bulan)
-        : /^\d{4}$/.test(tahun);
+        ? plausible(bulan, MONTH_SHAPE)
+        : plausible(tahun, YEAR_SHAPE);
 
   const query = new URLSearchParams({ periode });
   if (periode === "harian" || periode === "mingguan") query.set("tanggal", tanggal);
