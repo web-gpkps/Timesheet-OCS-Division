@@ -83,7 +83,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Sear
         viewerName={user.name}
         canEditAll={isAdmin(user.role)}
         editableNames={master.people.filter((p) => p.active && p.role).map((p) => p.name)}
-        excelHref={`/riwayat/excel?${new URLSearchParams({ bulan: month, ...(person && { nama: person }), ...(status && { status }) })}`}
+        excelFilter={new URLSearchParams({ ...(person && { nama: person }), ...(status && { status }) }).toString()}
+        month={month}
       />
     </AppShell>
   );

@@ -4,16 +4,25 @@ import { readEntries, toViews } from "@/data/entries";
 import { readMaster, type MasterData } from "@/data/master";
 import { visiblePeople } from "@/domain/access";
 import { ENTRY_STATUSES, type EntryView, type SessionUser } from "@/domain/types";
-import { jakartaNow, monthOf } from "@/lib/time";
+import { parseReportQuery } from "@/app/rekap/model";
+import { jakartaNow, monthName, monthOf } from "@/lib/time";
 
 export interface HistoryQuery {
   bulan?: string;
   nama?: string;
   status?: string;
+  /** Rentang unduhan (harian, mingguan, bulanan, tahunan). Tanpa ini yang dipakai filter Bulan. */
+  periode?: string;
+  tanggal?: string;
+  tahun?: string;
 }
 
 export interface HistoryData {
   month: string;
+  /** Rentang yang dipakai, dalam kata (untuk judul berkas). */
+  periodLabel: string;
+  /** Bagian nama berkas, mis. `2026-12` atau `2026-12-07-sd-2026-12-13`. */
+  fileKey: string;
   person: string;
   status: string;
   master: MasterData;
@@ -33,19 +42,31 @@ export function filterHistory(
   entries: Awaited<ReturnType<typeof readEntries>>,
 ): HistoryData {
   const now = jakartaNow();
-  const month = /^\d{4}-\d{2}$/.test(query.bulan ?? "") ? query.bulan! : monthOf(now.date);
   const people = visiblePeople(user, master.people);
   const names = new Set(people.map((p) => p.name));
   const person = query.nama && names.has(query.nama) ? query.nama : "";
   const status = (ENTRY_STATUSES as readonly string[]).includes(query.status ?? "") ? query.status! : "";
 
+  // Unduhan memilih rentang lewat `periode`; halaman Riwayat tetap memakai satu bulan dari filter Bulan.
+  let month = /^\d{4}-\d{2}$/.test(query.bulan ?? "") ? query.bulan! : monthOf(now.date);
+  let from = `${month}-01`;
+  let to = `${month}-31`;
+  let periodLabel = `${monthName(Number(month.slice(5, 7)) - 1)} ${month.slice(0, 4)}`;
+  let fileKey = month;
+  if (query.periode) {
+    const info = parseReportQuery(query);
+    ({ month, from, to } = { month: info.month, from: info.from, to: info.to });
+    periodLabel = info.label;
+    fileKey = info.periode === "mingguan" ? `${from}-sd-${to}` : info.periode === "harian" ? from : info.periode === "tahunan" ? String(info.year) : info.month;
+  }
+
   const rows = toViews(entries, master.people, master.activities)
-    .filter((e) => names.has(e.name) && monthOf(e.date) === month)
+    .filter((e) => names.has(e.name) && e.date >= from && e.date <= to)
     .filter((e) => !person || e.name === person)
     .filter((e) => !status || e.status === status)
     .sort((a, b) => b.date.localeCompare(a.date) || (b.startSecs ?? 0) - (a.startSecs ?? 0));
 
-  return { month, person, status, master, people, rows, today: now.date };
+  return { month, periodLabel, fileKey, person, status, master, people, rows, today: now.date };
 }
 
 /** Membaca master dan entri lalu menyaring (dipakai unduhan Excel). */

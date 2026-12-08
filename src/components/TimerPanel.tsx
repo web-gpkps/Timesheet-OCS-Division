@@ -69,9 +69,19 @@ export function TimerPanel({
     finish.clear();
     setFinalText(running.description);
     setElapsedAtOpen(elapsedMs(running, serverNow()));
+    setStatus("Selesai");
     setFinishing(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finishRequest]);
+
+  const openFinish = (hasil: "Selesai" | "Tertunda") => {
+    if (!running) return;
+    finish.clear();
+    setFinalText(running.description);
+    setElapsedAtOpen(elapsedMs(running, serverNow()));
+    setStatus(hasil);
+    setFinishing(true);
+  };
 
   const submitStart = () =>
     start.run(
@@ -128,17 +138,13 @@ export function TimerPanel({
             </button>
           </div>
         ) : (
-          <div style={{ marginTop: 18 }}>
-            <button
-              className="btn stop big"
-              onClick={() => {
-                finish.clear();
-                setFinalText(running.description);
-                setElapsedAtOpen(elapsedMs(running, serverNow()));
-                setFinishing(true);
-              }}
-            >
+          <div className="live-acts" style={{ marginTop: 18 }}>
+            <button className="btn stop big" onClick={() => openFinish("Selesai")}>
               Akhiri pekerjaan
+            </button>
+            {/* Tunda: dialog yang sama dengan hasil "Tertunda" terpilih (kendala wajib diisi); pekerjaan lanjut esok lewat Tertunda. */}
+            <button className="btn tunda big" onClick={() => openFinish("Tertunda")}>
+              Tunda
             </button>
           </div>
         )}
@@ -149,7 +155,7 @@ export function TimerPanel({
         <Dialog
           open={finishing}
           onClose={() => setFinishing(false)}
-          title="Akhiri pekerjaan"
+          title={status === "Tertunda" ? "Tunda pekerjaan" : "Akhiri pekerjaan"}
           description={`${running.activity}, berjalan ${formatElapsed(elapsedAtOpen)}`}
           footer={
             <>

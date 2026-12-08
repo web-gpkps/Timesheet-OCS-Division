@@ -179,6 +179,9 @@ a { color: var(--green-ink); }
 .btn.go:hover { background: var(--tarmac-2); border-color: var(--tarmac-2); }
 .btn.stop { background: var(--amber); border-color: var(--amber); color: #2a2100; }
 .btn.stop:hover { background: #ffc919; }
+.btn.tunda { background: #5cc8ff; border-color: #5cc8ff; color: #04283d; }
+.btn.tunda:hover { background: #82d6ff; border-color: #82d6ff; }
+.live-acts { display: flex; flex-wrap: wrap; gap: 10px; }
 .btn.danger { color: var(--red); border-color: #dcb5ab; }
 .btn.danger:hover { background: var(--red-wash); }
 .btn.small { min-height: 32px; padding: 0 10px; font-size: 13px; }
@@ -485,6 +488,18 @@ td.short { background: var(--amber-wash); }
 .export-range { margin: -4px 0 0; font-size: 12.5px; color: var(--muted); }
 .export-formats { margin: 0; padding: 6px 0 0; list-style: none; border-top: 1px solid var(--line-soft); }
 .export-formats a[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+/* Tombol unduh di menu Download Excel (Riwayat). */
+.export-panel a.export-go { display: block; padding: 11px 14px; border-radius: var(--r); background: var(--green-deep); color: #fff; font-weight: 700; text-align: center; }
+.export-panel a.export-go:hover, .export-panel a.export-go:focus-visible { background: var(--tarmac-2); outline: none; }
+.export-panel a.export-go[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+/* HP: panel dibuka sebagai lembar di atas bilah menu bawah selebar layar. Bila tetap menempel ke kanan tombol (lebar 340px),
+   panel meluber ke kiri keluar layar dan terpotong. */
+@media (max-width: 640px) {
+  .export-list { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 60; width: auto; min-width: 0; max-height: calc(100dvh - 150px); overflow-y: auto; overscroll-behavior: contain; }
+  .export-panel { width: auto; }
+  .export-date input { min-height: 44px; font-size: 16px; }
+  .export-panel .export-periods button { padding: 11px 2px; }
+}
 
 
 /* ── Update progress (kolom Detail Progress) ─────────────────────────── */
@@ -734,7 +749,7 @@ body { overscroll-behavior-x: none; }
 .netbar.off { background: var(--red); }
 .netbar.ok { background: var(--green-deep); }
 /* Offline: tombol yang menyimpan data diredupkan dan tidak bisa ditekan (aksi juga diblokir di kode). */
-html[data-offline="on"] :is(.btn.go, .btn.stop, .btn.danger, button[type="submit"]):not([data-offline-ok]) { opacity: .45; cursor: not-allowed; }
+html[data-offline="on"] :is(.btn.go, .btn.stop, .btn.tunda, .btn.danger, button[type="submit"]):not([data-offline-ok]) { opacity: .45; cursor: not-allowed; }
 @media (max-width: 640px) { html[data-offline="on"] .topbar { padding-top: 8px; } }
 
 /* Lembar ajakan pasang aplikasi (InstallSheet): di atas bilah menu bawah, halaman tetap bisa dipakai. */
@@ -827,6 +842,36 @@ html[data-present] .tabbar, html[data-present] .install-sheet, html[data-present
   .kpi .n { font-size: 32px; }
   .kpi .l { font-size: 13px; }
   .filters { gap: 10px; }
+}
+/* HP saja (web tidak berubah): tombol aksi di kartu "Pekerjaan hari ini" dan Riwayat tersusun rapi, dua kolom selebar kartu.
+   Aturan lama `td:last-child:has(.row-acts) { width: 1% }` mengecilkan sel aksi ke 1% lebar kartu di HP, jadi dilawan dengan !important. */
+@media (max-width: 640px) {
+  table.t.cards td.act { width: 100% !important; padding-left: 0; }
+  table.t.cards .row-acts { grid-template-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
+  table.t.cards .acts-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  table.t.cards .acts-col { display: contents; }
+  table.t.cards .row-acts .btn { width: 100%; min-height: 44px; justify-content: center; padding: 0 8px; opacity: 1; }
+  table.t.cards .row-acts .btn.wide { grid-column: auto; }
+  /* Tab Rekap (Laporan Direksi, Kelengkapan harian, Rekap tahunan): satu baris, rata, huruf menyesuaikan lebar layar. */
+  .rekap-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .rekap-tabs::-webkit-scrollbar { display: none; }
+  .rekap-tabs a { flex: 1 1 auto; white-space: nowrap; text-align: center; padding: 10px 4px; font-size: clamp(11.5px, 3.3vw, 15px); }
+}
+/* Tab Agenda kerja di HP: satu baris, digeser ke samping (bukan turun ke baris berikutnya). */
+@media (max-width: 640px) {
+  .agenda-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .agenda-tabs::-webkit-scrollbar { display: none; }
+  .agenda-tabs button { flex: none; white-space: nowrap; padding: 10px 12px; }
+}
+/* Garis waktu hari ini: di HP tersembunyi dulu, tombol Lihat/Sembunyikan membukanya. Di layar lebar tombolnya tidak ada. */
+.tl-toggle { display: none; flex: none; align-self: center; }
+@media (max-width: 640px) {
+  .tl-panel > header { align-items: center; flex-wrap: wrap; }
+  .tl-panel > header h2 { flex: 1 1 auto; }
+  .tl-toggle { display: inline-flex; align-items: center; min-width: 96px; justify-content: center; }
+  .tl-panel > header .note { order: 3; flex-basis: 100%; }
+  .tl-collapsed > header { border-bottom: 0; }
+  .tl-collapsed > header .note, .tl-collapsed .tl-body { display: none; }
 }
 /* Halaman tanpa bilah bawah (login): lembar pasang turun ke tepi layar. */
 body:not(:has(.tabbar)) .install-sheet, body:not(:has(.tabbar)) .install-pill { bottom: calc(16px + env(safe-area-inset-bottom)); }

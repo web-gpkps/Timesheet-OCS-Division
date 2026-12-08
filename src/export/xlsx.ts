@@ -3,7 +3,7 @@ import "server-only";
 import ExcelJS from "exceljs";
 import type { EntryView } from "@/domain/types";
 import { clockOf, dateOf, latestProgress } from "@/domain/progress";
-import { formatClock, formatDateLong, formatDateShort, monthName } from "@/lib/time";
+import { formatClock, formatDateLong, formatDateShort } from "@/lib/time";
 import { asset } from "./assets";
 
 /**
@@ -32,8 +32,8 @@ export interface HistoryWorkbookInput {
   rows: readonly EntryView[];
   /** Nama pegawai, berurutan seperti di Database; dipakai untuk lembar Ringkasan. */
   people: readonly string[];
-  /** `YYYY-MM` */
-  month: string;
+  /** Rentang dalam kata, mis. "Desember 2026" atau "7 Des 2026 – 13 Des 2026". */
+  periodLabel: string;
   person: string;
   status: string;
   /** Waktu unduh dalam WIB. */
@@ -93,9 +93,7 @@ export function banner(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, title: strin
 }
 
 export async function toXlsx(input: HistoryWorkbookInput): Promise<Buffer> {
-  const { rows, month, person, status, now } = input;
-  const [yy, mm] = month.split("-").map(Number);
-  const periode = `${monthName((mm ?? 1) - 1)} ${yy}`;
+  const { rows, periodLabel: periode, person, status, now } = input;
   const generated = `${formatDateShort(now.date)} ${formatClock(now.secs)} WIB`;
 
   const wb = new ExcelJS.Workbook();

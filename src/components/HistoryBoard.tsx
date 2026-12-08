@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ActivityOption } from "./ActivitySelect";
-import { ExcelButton } from "./ExcelButton";
+import { ExcelMenu } from "./ExcelMenu";
 import { EntriesTable } from "./EntriesTable";
 import type { EntryRow } from "./EntryDialogs";
 
@@ -16,7 +16,8 @@ export function HistoryBoard({
   viewerName,
   canEditAll,
   editableNames,
-  excelHref,
+  excelFilter,
+  month,
 }: {
   entries: readonly EntryRow[];
   activities: readonly ActivityOption[];
@@ -24,7 +25,10 @@ export function HistoryBoard({
   viewerName: string;
   canEditAll: boolean;
   editableNames: readonly string[];
-  excelHref: string;
+  /** Filter Nama dan Status yang ikut ke unduhan Excel (query string). */
+  excelFilter: string;
+  /** Bulan pada filter Riwayat; jadi isian awal menu unduh. */
+  month: string;
 }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const shown = Math.min(limit, entries.length);
@@ -43,7 +47,7 @@ export function HistoryBoard({
     <section className="panel">
       <header>
         <h2>Daftar pekerjaan</h2>
-        <ExcelButton href={excelHref} disabled={entries.length === 0} />
+        <ExcelMenu filterQuery={excelFilter} today={today} month={month} />
       </header>
       <div style={{ paddingTop: 10 }}>
         <EntriesTable

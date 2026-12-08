@@ -191,7 +191,8 @@ export function AgendaPanel({
         </>
       ) : (
         <>
-          {(a.status === "Belum" || a.status === "Tunda") && (
+          {/* Tidak ada tombol Selesai: agenda diselesaikan lewat Mulai, lalu Selesai di timer (jamnya tercatat dan agenda ikut selesai). */}
+          {a.status !== "Selesai" && (
             <button
               className="btn small go mulai"
               disabled={busy || act.pending}
@@ -199,11 +200,6 @@ export function AgendaPanel({
               onClick={() => run(a.id, () => agendaStartAction(a.id))}
             >
               Mulai
-            </button>
-          )}
-          {a.status !== "Selesai" && (
-            <button className="btn small" disabled={act.pending} onClick={() => setConfirm({ id: a.id, kind: "Selesai" })}>
-              Selesai
             </button>
           )}
           {(a.status === "Belum" || a.status === "Berjalan") && (
@@ -264,7 +260,7 @@ export function AgendaPanel({
         )}
       </div>
 
-      <div className="tabs" role="tablist" style={{ padding: "0 12px", margin: 0, display: searching ? "none" : undefined }}>
+      <div className="tabs agenda-tabs" role="tablist" style={{ padding: "0 12px", margin: 0, display: searching ? "none" : undefined }}>
         {(Object.keys(TAB_LABEL) as TabKey[]).map((key) => (
           <Fragment key={key}>
             {SEP_BEFORE.includes(key) && <span className="tab-sep" role="separator" aria-hidden="true" />}
@@ -272,7 +268,11 @@ export function AgendaPanel({
               role="tab"
               aria-selected={current === key}
               aria-current={current === key ? "true" : undefined}
-              onClick={() => setTab(key)}
+              onClick={(e) => {
+                setTab(key);
+                // HP: deretan tab satu baris yang bisa digeser; tab yang dipilih digeser ke tengah supaya tetangganya kelihatan.
+                if (window.matchMedia("(max-width: 640px)").matches) e.currentTarget.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+              }}
             >
               {TAB_LABEL[key]}
               <span className={`count${key === "hari" && windows.terlambat.length > 0 ? " late" : ""}`}>{countOf(key)}</span>
@@ -367,30 +367,17 @@ export function AgendaPanel({
                       </button>
                     )
                   ) : (
-                    <>
-                      <button
-                        className="btn small go mulai"
-                        disabled={busy || act.pending}
-                        title={busy ? "Selesaikan pekerjaan yang sedang berjalan dulu" : undefined}
-                        onClick={() => {
-                          setActingId(r.name);
-                          act.run(() => startAction({ activity: r.name, description: r.description }));
-                        }}
-                      >
-                        Mulai
-                      </button>
-                      <button
-                        className="btn small"
-                        disabled={act.pending}
-                        title={r.frequency === "Harian" ? "Tandai selesai untuk hari ini" : "Tandai selesai untuk pekan ini"}
-                        onClick={() => {
-                          setActingId(r.name);
-                          act.run(() => rutinDoneAction(r.code, true));
-                        }}
-                      >
-                        Selesai
-                      </button>
-                    </>
+                    <button
+                      className="btn small go mulai"
+                      disabled={busy || act.pending}
+                      title={busy ? "Selesaikan pekerjaan yang sedang berjalan dulu" : undefined}
+                      onClick={() => {
+                        setActingId(r.name);
+                        act.run(() => startAction({ activity: r.name, description: r.description }));
+                      }}
+                    >
+                      Mulai
+                    </button>
                   )}
                 </li>
               ))}

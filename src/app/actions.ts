@@ -24,12 +24,14 @@ import {
   deleteProgress,
   editProgress,
   finishEntry,
+  readEntries,
   startEntry,
   updateEntry,
 } from "@/data/entries";
 import { authorizeAgenda, resetAgenda, setAgendaStatus } from "@/data/jadwal";
 import { readMaster } from "@/data/master";
 import { setRutinDone } from "@/data/rutin";
+import { completeSourceOfEntry } from "@/data/selesai-otomatis";
 import { carryOverTertunda } from "@/data/tertunda";
 import { cancelTodo, createTodo } from "@/data/todos";
 import { validateProgress } from "@/domain/progress";
@@ -117,9 +119,12 @@ export async function finishAction(id: string, raw: unknown): Promise<ActionResu
   return guarded(async () => {
     const parsed = validateFinish(raw);
     if (!parsed.ok) return parsed;
+    // Uraian asli dibaca sebelum menutup (dialog Selesai boleh mengubahnya) untuk mencocokkan agenda/rutin asalnya.
+    const before = parsed.value.status === "Selesai" ? (await readEntries()).find((e) => e.id === id) : undefined;
     const result = await finishEntry(user, id, parsed.value);
     if (!result.ok) return result;
     if (result.value) await carryOverTertunda(id);
+    if (before) await completeSourceOfEntry(user, before);
     refresh();
     return { ok: true as const };
   });
