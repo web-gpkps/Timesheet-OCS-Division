@@ -148,7 +148,7 @@ export async function toXlsx(input: HistoryWorkbookInput): Promise<Buffer> {
       kind: e.kind,
       link: null,
       note: e.note,
-      pct: latestProgress(e.progress) === null ? null : latestProgress(e.progress)!.pct / 100,
+      pct: latestProgress(e.progress) === null ? null : (e.status === "Selesai" ? 100 : latestProgress(e.progress)!.pct) / 100,
       detail: progressLines(e).join("\n") || null,
     };
     const web = e.links.filter(isWeb);

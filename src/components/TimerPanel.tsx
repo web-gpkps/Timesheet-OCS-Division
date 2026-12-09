@@ -76,6 +76,11 @@ export function TimerPanel({
   const [todoId, setTodoId] = useState<string | undefined>(undefined);
   // Judul rencana di luar agenda yang diketik langsung di menu Kegiatan (tidak ada di daftar).
   const [customTitle, setCustomTitle] = useState("");
+  // Rencana belum mulai yang dipilih dari kartu: panel kiri berganti menjadi Mulai pekerjaan untuk rencana itu.
+  const [pickedPlanId, setPickedPlanId] = useState<string | null>(null);
+  const pickedPlan = todos.find((t) => t.id === pickedPlanId && t.status === "Belum") ?? null;
+  // Memilih pekerjaan berjalan lain (chip, kartu, tabel) melepas pilihan rencana.
+  useEffect(() => { setPickedPlanId(null); }, [shownId]);
   const adhoc = activities.filter((a) => a.group.startsWith("9"));
   const adhocActivity = (adhoc.find((a) => a.code === "X04") ?? adhoc[0])?.name ?? "";
   const [finishing, setFinishing] = useState(false);
@@ -117,6 +122,9 @@ export function TimerPanel({
       },
     );
 
+  // Tata letak mendatar (panel kiri + rencana kanan): akun multi task yang sedang bekerja, dan semua akun yang punya rencana menunggu/berjalan.
+  const wide = (multi && running !== null) || waitingTodos(todos).length > 0;
+
   const planHead = (
     <div className="plan-head">
       <h3>Rencana Kerja Diluar Agenda</h3>
@@ -131,8 +139,10 @@ export function TimerPanel({
       today={today}
       busy={running !== null && !multi}
       runningIds={runnings.map((r) => r.id)}
-      selectedId={running?.id ?? null}
+      selectedId={pickedPlan ? null : (running?.id ?? null)}
       onSelect={onSelect}
+      pickedPlanId={pickedPlan?.id ?? null}
+      onPickPlan={wide ? (t) => setPickedPlanId((cur) => (cur === t.id ? null : t.id)) : undefined}
     />
   );
   const plan = (
@@ -189,6 +199,34 @@ export function TimerPanel({
     <section className="deck plan-only" aria-label="Rencana kerja">
       {planHead}
       <div className="plan plan-scroll">{planList}</div>
+    </section>
+  );
+
+  const pickDeck = pickedPlan && (
+    <section className="deck start-pick" aria-label="Mulai pekerjaan dari rencana">
+      <h2>Mulai pekerjaan</h2>
+      {!running && <WallClock serverEpoch={serverEpoch} />}
+      <p className="what" style={{ marginTop: 14 }}>{pickedPlan.activity}</p>
+      <p className="sub">{pickedPlan.description}</p>
+      {start.errors.form && <p className="err" role="alert" style={{ marginTop: 10 }}>{start.errors.form}</p>}
+      <div className="live-acts start-pick-acts" style={{ marginTop: 18 }}>
+        <button className="btn big" disabled={start.pending} onClick={() => setPickedPlanId(null)}>
+          {running ? "Kembali ke pekerjaan berjalan" : "Batal pilih"}
+        </button>
+        <button
+          className="btn go big"
+          disabled={start.pending}
+          onClick={() =>
+            start.run(
+              () => startAction({ activity: pickedPlan.activity, description: pickedPlan.description, todoId: pickedPlan.id }),
+              () => setPickedPlanId(null),
+              { success: `Pekerjaan dimulai: ${pickedPlan.activity}.`, refreshOnError: true, refresh: false },
+            )
+          }
+        >
+          {start.pending ? "Memulai…" : "Mulai"}
+        </button>
+      </div>
     </section>
   );
 
@@ -252,17 +290,17 @@ export function TimerPanel({
             </button>
           </div>
         )}
-        {!multi && plan}
+        {!wide && plan}
       </section>
     );
 
     return (
       <>
-        {multi ? (
+        {wide ? (
           <div className="deck-board" ref={boardRef}>
-            {liveDeck}
+            {pickDeck || liveDeck}
             {planDeck}
-            <SelectionLink boardRef={boardRef} watch={running.id} />
+            <SelectionLink boardRef={boardRef} watch={`${running.id}|${pickedPlan?.id ?? ""}`} />
           </div>
         ) : (
           liveDeck
@@ -331,12 +369,13 @@ export function TimerPanel({
   }
 
   // Akun multi task yang sudah punya rencana: Mulai pekerjaan di kiri, Rencana Kerja di kanan (mendatar).
-  if (multi && waitingTodos(todos).length > 0) {
+  if (wide) {
     return (
       <>
-        <div className="deck-board">
-          {startDeck(false, false)}
+        <div className="deck-board" ref={boardRef}>
+          {pickDeck || startDeck(false, false)}
           {planDeck}
+          <SelectionLink boardRef={boardRef} watch={pickedPlan?.id ?? ""} />
         </div>
         {addDialog}
       </>

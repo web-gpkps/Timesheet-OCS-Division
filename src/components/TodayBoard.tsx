@@ -101,9 +101,9 @@ export function TodayBoard({
     <div className="stack">
       <DayWatch serverEpoch={serverEpoch} today={today} />
       {/* Di HP garis waktu disembunyikan dulu (tombol Lihat); di layar lebar selalu tampil. */}
-      {multi && (runnings.length > 0 || waitingTodos(todos).length > 0) ? (
+      {(multi && runnings.length > 0) || waitingTodos(todos).length > 0 ? (
         <>
-          {/* Akun multi task yang sedang bekerja atau sudah punya rencana: panel hijau mendatar (Sedang dikerjakan / Mulai di kiri, rencana di kanan); garis waktu di kiri bawahnya, Ringkasan Anda di kanannya. */}
+          {/* Akun multi task yang sedang bekerja, atau akun mana pun yang sudah punya rencana: panel hijau mendatar (Sedang dikerjakan / Mulai di kiri, rencana di kanan); garis waktu di kiri bawahnya, Ringkasan Anda di kanannya. */}
           {timer}
           <div className="cols even eq">
             {timeline}

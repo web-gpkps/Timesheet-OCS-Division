@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { addProgressAction, deleteProgressAction, editProgressAction } from "@/app/actions";
 import {
@@ -15,6 +15,9 @@ import { formatDateShort } from "@/lib/time";
 import { Dialog } from "./Dialog";
 import { EvidenceDialog } from "./EntryDialogs";
 import { useRunner } from "./use-runner";
+
+/** Persen yang otomatis ditambahkan pada form update berikutnya (pengguna tetap bisa menggesernya). */
+const AUTO_PCT_STEP = 10;
 
 /** Garis skala 0–100%: geser kanan-kiri. Warna isi mengikuti posisi geser. */
 function PctSlider({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
@@ -58,6 +61,8 @@ function ProgressForm({
 }) {
   const [text, setText] = useState(initialText);
   const [pct, setPct] = useState(initialPct);
+  // Setelah update tersimpan, persen awal berikutnya naik sendiri (nilai awal berubah).
+  useEffect(() => { setPct(initialPct); }, [initialPct]);
   const submit = () => run(text, pct, () => { if (resetOnOk) setText(""); });
   return (
     <div className="pform">
@@ -222,7 +227,7 @@ export function ProgressLog({
       {canAdd && (
         <ProgressForm
           initialText=""
-          initialPct={last?.pct ?? 0}
+          initialPct={Math.min(100, (last?.pct ?? 0) + AUTO_PCT_STEP)}
           submitLabel="Simpan progress"
           placeholder="Contoh: sudah cek 8 dari 14 laporan"
           pending={add.pending}
@@ -322,13 +327,15 @@ export function ProgressDialog({
 }
 
 /** Ringkas satu baris untuk tabel: batang persen terakhir dan isinya. */
-export function ProgressMini({ items }: { items: readonly ProgressUpdate[] }) {
+export function ProgressMini({ items, done = false }: { items: readonly ProgressUpdate[]; done?: boolean }) {
   const last = latestProgress(items);
   if (!last) return null;
+  // Pekerjaan yang sudah Selesai otomatis 100%, walau update terakhirnya lebih rendah.
+  const pct = done ? 100 : last.pct;
   return (
     <div className="pmini" title={`${last.at}: ${last.text}`}>
-      <span className="pbar" aria-hidden><i style={{ width: `${last.pct}%` }} /></span>
-      <b>{last.pct}%</b>
+      <span className="pbar" aria-hidden><i style={{ width: `${pct}%` }} /></span>
+      <b>{pct}%</b>
       <span className="sub">{clockOf(last.at)} · {last.text}</span>
     </div>
   );

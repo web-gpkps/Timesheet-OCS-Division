@@ -17,7 +17,7 @@ export function SelectionLink({ boardRef, watch }: { boardRef: RefObject<HTMLDiv
       const card = board.querySelector<HTMLElement>(".plan-scroll li.pick.sel");
       const scroller = board.querySelector<HTMLElement>(".plan-scroll");
       const planDeck = board.querySelector<HTMLElement>(".deck.plan-only");
-      const live = board.querySelector<HTMLElement>(".deck.live");
+      const live = board.querySelector<HTMLElement>(".deck.live, .deck.start-pick");
       if (!card || !scroller || !planDeck || !live) return setShape((s) => (s === null ? s : null));
       const b = board.getBoundingClientRect();
       const c = card.getBoundingClientRect();
@@ -32,7 +32,7 @@ export function SelectionLink({ boardRef, watch }: { boardRef: RefObject<HTMLDiv
       const x2 = Math.round(p.left - b.left);
       // Ujung garis: sisi kanan tombol terakhir (Tunda) di baris tombol panel kiri; tanpa tombol, di dasar panel.
       const acts = live.querySelector<HTMLElement>(".live-acts");
-      const lastBtn = acts?.lastElementChild as HTMLElement | null | undefined;
+      const lastBtn = (acts?.querySelector(".go") ?? acts?.lastElementChild) as HTMLElement | null | undefined;
       const ar = lastBtn?.getBoundingClientRect();
       const ye = Math.round(ar ? ar.top + ar.height / 2 - b.top : b.height - 26);
       const xe = Math.round(ar ? ar.right - b.left + 12 : x2 - 110);

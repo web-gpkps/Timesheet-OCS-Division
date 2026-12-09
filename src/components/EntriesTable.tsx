@@ -174,7 +174,7 @@ export function EntriesTable({
                         </button>
                       )}
                     </div>
-                    <ProgressMini items={e.progress} />
+                    <ProgressMini items={e.progress} done={e.status === "Selesai"} />
                     {e.continuedNote && <div className="sub">{e.continuedNote}</div>}
                     {e.note && <div className="sub">Catatan: {e.note}</div>}
                     {e.source === "koreksi" && (

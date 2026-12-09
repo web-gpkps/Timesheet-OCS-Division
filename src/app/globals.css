@@ -63,6 +63,12 @@ a { color: var(--green-ink); }
   min-height: 56px;
   flex-wrap: wrap;
 }
+/* Layar lebar: bilah atas (menu dan akun) menempel di atas saat halaman digulir. HP tidak berubah (bilah menu bawahnya sudah menempel). */
+@media (min-width: 961px) {
+  .topbar { position: sticky; top: 0; z-index: 40; }
+  html[data-offline="on"] .topbar { top: 38px; }
+  html { scroll-padding-top: 72px; }
+}
 @media (max-width: 900px) { .topbar { gap: 4px 16px; padding-top: 8px; padding-bottom: 0; } .nav { order: 3; width: 100%; overflow-x: auto; } .who { padding-bottom: 8px; } }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
 .brand img { height: 34px; width: auto; }
@@ -171,8 +177,8 @@ a { color: var(--green-ink); }
 .deck .plan .empty { color: #bfe6d5; padding: 8px 0; }
 .deck .plan .empty b { color: #fff; }
 .deck .plan p.note, .deck .plan p.err { padding-left: 0 !important; padding-right: 0 !important; }
-.deck > .btn.go.big { background: #d92d20; border-color: #d92d20; color: #fff; }
-.deck > .btn.go.big:hover:not(:disabled) { background: #b42318; border-color: #b42318; }
+.deck > .btn.go.big, .deck .start-pick-acts > .btn.go.big { background: #d92d20; border-color: #d92d20; color: #fff; }
+.deck > .btn.go.big:hover:not(:disabled), .deck .start-pick-acts > .btn.go.big:hover:not(:disabled) { background: #b42318; border-color: #b42318; }
 .btn.go.mulai { background: #d92d20; border-color: #d92d20; color: #fff; }
 .btn.go.mulai:hover:not(:disabled) { background: #b42318; border-color: #b42318; }
 .deck .plan .btn { background: transparent; border-color: #7fcfae; color: #f1fbf6; }
@@ -181,8 +187,9 @@ a { color: var(--green-ink); }
 .deck .plan .btn.go:hover { background: #b42318; border-color: #b42318; }
 .deck .plan .mark { color: #fff; }
 .deck .plan .upcoming h3 { color: #c9eddd; }
-/* Rencana Selesai tetap dicoret tetapi tidak sepudar di panel hijau (kontras tetap terbaca). */
-.deck .plan .todo li.done .txt { opacity: .95; }
+/* Rencana Selesai dicoret dan dibuat samar supaya yang masih berjalan atau menunggu lebih menonjol. */
+.deck .plan .todo li.done .txt { opacity: .55; }
+.deck .plan .todo li.done .mark { opacity: .6; }
 /* Rencana Tertunda memakai latar oranye muda (terang) di dalam panel hijau gelap: teks dan tombol harus gelap, bukan putih. */
 .deck .plan .todo li.tertunda { padding: 10px 12px; border-radius: 6px; border-bottom-color: transparent; }
 .deck .plan .todo li.tertunda .txt b { color: #4a1d05; }

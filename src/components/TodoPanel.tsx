@@ -38,6 +38,8 @@ export function TodoList({
   runningIds = [],
   selectedId = null,
   onSelect,
+  pickedPlanId = null,
+  onPickPlan,
 }: {
   todos: readonly TodoItem[];
   today: string;
@@ -48,6 +50,10 @@ export function TodoList({
   /** Pekerjaan yang sedang tampil di panel atas. */
   selectedId?: string | null;
   onSelect?: (entryId: string) => void;
+  /** Rencana belum mulai yang dipilih (klik kartu) untuk tampil di panel Mulai pekerjaan. */
+  pickedPlanId?: string | null;
+  /** Memilih atau melepas pilihan kartu rencana yang belum mulai; kosong bila kartu tidak bisa dipilih. */
+  onPickPlan?: (t: TodoItem) => void;
 }) {
   const act = useRunner();
   const busyHintId = useId();
@@ -84,7 +90,10 @@ export function TodoList({
 
   // Rencana Berjalan yang pekerjaannya ada di daftar berjalan: kartunya bisa diklik.
   const pickable = (t: TodoItem): boolean =>
-    !!onSelect && t.status === "Berjalan" && !!t.entryId && runningIds.includes(t.entryId);
+    (!!onSelect && t.status === "Berjalan" && !!t.entryId && runningIds.includes(t.entryId)) ||
+    (!!onPickPlan && !busy && t.status === "Belum");
+  const isSelected = (t: TodoItem): boolean =>
+    t.status === "Belum" ? t.id === pickedPlanId : t.entryId === selectedId;
 
   const startPlan = (t: TodoItem) => {
     setConfirmId(null);
@@ -168,16 +177,16 @@ export function TodoList({
               className={[
                 t.status === "Selesai" ? "done" : t.tertunda ? "tertunda" : "",
                 pickable(t) ? "pick" : "",
-                pickable(t) && t.entryId === selectedId ? "sel" : "",
+                pickable(t) && isSelected(t) ? "sel" : "",
               ].filter(Boolean).join(" ")}
             >
               {pickable(t) ? (
                 <button
                   type="button"
                   className="txt pick"
-                  aria-pressed={t.entryId === selectedId}
-                  title="Tampilkan di panel Sedang dikerjakan"
-                  onClick={() => { onSelect?.(t.entryId!); scrollToTimerOnPhone(); }}
+                  aria-pressed={isSelected(t)}
+                  title={t.status === "Belum" ? "Tampilkan di panel Mulai pekerjaan" : "Tampilkan di panel Sedang dikerjakan"}
+                  onClick={() => { if (t.status === "Belum") onPickPlan?.(t); else onSelect?.(t.entryId!); scrollToTimerOnPhone(); }}
                 >
                   <b>{t.description}</b>
                   <span>
