@@ -8,7 +8,7 @@ import { ensureCarryOverTodo } from "./todos";
 
 /**
  * Pekerjaan berstatus Tertunda tidak boleh hilang esok harinya. Yang berasal dari rencana (To Do) sudah dikembalikan ke
- * daftar oleh `markTodoOpen`; yang berasal dari agenda tetap Berjalan di menu agenda; yang berasal dari kegiatan rutin
+ * daftar oleh `markTodoOpen`; yang berasal dari agenda ikut menjadi Tunda di menu agenda (lihat `completeSourceOfEntry`); yang berasal dari kegiatan rutin
  * muncul lagi pada periodenya. Sisanya (pekerjaan mandiri) dibuatkan rencana lanjutan di sini supaya terus tampil
  * sampai diselesaikan atau dibatalkan. Gagal di sini tidak boleh menggagalkan penyimpanan pekerjaannya.
  */

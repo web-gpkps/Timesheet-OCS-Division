@@ -23,6 +23,7 @@ import {
   deleteEntry,
   deleteProgress,
   editProgress,
+  findRunningEntry,
   finishEntry,
   readEntries,
   readEntriesFresh,
@@ -124,11 +125,12 @@ export async function finishAction(id: string, raw: unknown): Promise<ActionResu
     const parsed = validateFinish(raw);
     if (!parsed.ok) return parsed;
     // Uraian asli dibaca sebelum menutup (dialog Selesai boleh mengubahnya) untuk mencocokkan agenda/rutin asalnya.
-    const before = parsed.value.status === "Selesai" ? (await readEntries()).find((e) => e.id === id) : undefined;
+    const status = parsed.value.status;
+    const before = status === "Selesai" || status === "Tertunda" ? (await readEntries()).find((e) => e.id === id) : undefined;
     const result = await finishEntry(user, id, parsed.value);
     if (!result.ok) return result;
     if (result.value) await carryOverTertunda(id);
-    if (before) await completeSourceOfEntry(user, before);
+    if (before) await completeSourceOfEntry(user, before, status === "Tertunda" ? "Tertunda" : "Selesai");
     refresh();
     return { ok: true as const };
   });
@@ -345,6 +347,20 @@ export async function agendaStatusAction(id: string, status: string, link?: stri
   const evidence = typeof link === "string" ? link.trim() : "";
   if (evidence && !/^https?:\/\/\S+$/i.test(evidence)) return failure("Link bukti harus diawali http:// atau https://.", "link");
   return guarded(async () => {
+    // Menunda/menyelesaikan agenda yang timernya sedang jalan: timer ikut ditutup, supaya Sedang dikerjakan,
+    // Pekerjaan hari ini, dan Agenda kerja selalu satu cerita.
+    if (status === "Tunda" || status === "Selesai") {
+      const auth = await authorizeAgenda(user, id);
+      if (!auth.ok) return failure(auth.error);
+      const running = await findRunningEntry(user.name, auth.agenda.title.slice(0, 500));
+      if (running) {
+        const closed = await finishEntry(user, running.id, {
+          status: status === "Tunda" ? "Tertunda" : "Selesai",
+          note: status === "Tunda" ? "Agenda ditunda" : "Agenda diselesaikan",
+        });
+        if (!closed.ok) return closed;
+      }
+    }
     const result = await setAgendaStatus(user, id, status as AgendaStatus, { link: evidence.slice(0, 2000) || undefined });
     if (!result.ok) return failure(result.error);
     refresh();

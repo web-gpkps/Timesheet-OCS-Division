@@ -2,13 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SelectionLink } from "./SelectionLink";
-import { finishAction, startAction } from "@/app/actions";
+import { addEvidenceLinkAction, finishAction, startAction } from "@/app/actions";
+import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
+import { uploadEvidence } from "@/lib/evidence-upload-client";
 import { durationHours, formatClock, formatElapsed, formatHours, jakartaNow } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
 import type { ProgressUpdate } from "@/domain/progress";
 import { Dialog, Field } from "./Dialog";
 import { ElapsedClock, WallClock, elapsedMs, useServerClock } from "./Elapsed";
 import { EditTextDialog } from "./EntryDialogs";
+import { FileDrop } from "./FileDrop";
 import { ProgressLog } from "./ProgressLog";
 import { AddTodoDialog, TodoList, waitingTodos, type TodoItem } from "./TodoPanel";
 import { useRunner } from "./use-runner";
@@ -87,6 +90,22 @@ export function TimerPanel({
   const [status, setStatus] = useState<"Selesai" | "Tertunda">("Selesai");
   const [note, setNote] = useState("");
   const [finalText, setFinalText] = useState("");
+  // Evidence opsional saat mengakhiri: file (foto/dokumen) dan/atau link. Diunggah sebelum jam dihentikan,
+  // jadi bila gagal pekerjaan tetap berjalan dan bisa dicoba lagi atau dikosongkan.
+  const [evFile, setEvFile] = useState<File | null>(null);
+  const [evLink, setEvLink] = useState("");
+  const [evProgress, setEvProgress] = useState<number | null>(null);
+  const [evError, setEvError] = useState("");
+  const resetEvidence = () => { setEvFile(null); setEvLink(""); setEvProgress(null); setEvError(""); };
+  const pickEvidence = (picked: File | null) => {
+    setEvError("");
+    if (!picked) { setEvFile(null); return; }
+    if (validateEvidenceMetadata(picked, "photo") && validateEvidenceMetadata(picked, "document")) {
+      setEvError("File ini bukan foto atau dokumen yang didukung (JPG, PNG, WEBP, HEIC, PDF, Word, Excel, PowerPoint).");
+      return;
+    }
+    setEvFile(picked);
+  };
   const [addOpen, setAddOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   // Lama berjalan saat dialog dibuka; jam yang berdetak tidak ikut ke dalam dialog.
@@ -95,6 +114,7 @@ export function TimerPanel({
   useEffect(() => {
     if (!finishRequest || !running || running.date !== today) return;
     finish.clear();
+    resetEvidence();
     setFinalText(running.description);
     setElapsedAtOpen(elapsedMs(running, serverNow()));
     setStatus("Selesai");
@@ -105,6 +125,7 @@ export function TimerPanel({
   const openFinish = (hasil: "Selesai" | "Tertunda") => {
     if (!running) return;
     finish.clear();
+    resetEvidence();
     setFinalText(running.description);
     setElapsedAtOpen(elapsedMs(running, serverNow()));
     setStatus(hasil);
@@ -315,13 +336,33 @@ export function TimerPanel({
           description={`${running.activity}, berjalan ${formatElapsed(elapsedAtOpen)}`}
           footer={
             <>
-              <button className="btn" onClick={() => setFinishing(false)} disabled={finish.pending}>
+              <button className="btn" onClick={() => setFinishing(false)} disabled={finish.pending || evProgress !== null}>
                 Kembali bekerja
               </button>
               <button
                 className="btn go"
-                disabled={finish.pending}
-                onClick={() => {
+                disabled={finish.pending || evProgress !== null}
+                onClick={async () => {
+                  // Evidence dulu (opsional): gagal di sini berarti jam belum dihentikan dan dialog tetap terbuka.
+                  setEvError("");
+                  try {
+                    if (evFile) {
+                      const kind: EvidenceKind = validateEvidenceMetadata(evFile, "photo") === null ? "photo" : "document";
+                      setEvProgress(0);
+                      await uploadEvidence({ endpoint: `/api/evidence/${encodeURIComponent(running.id)}`, file: evFile, kind, onProgress: setEvProgress });
+                      setEvFile(null);
+                    }
+                    if (evLink.trim()) {
+                      const added = await addEvidenceLinkAction(running.id, evLink.trim());
+                      if (!added.ok) throw new Error(Object.values(added.errors)[0] ?? "Link evidence tidak bisa disimpan.");
+                      setEvLink("");
+                    }
+                  } catch (error) {
+                    setEvError(error instanceof Error ? error.message : "Evidence gagal diupload.");
+                    setEvProgress(null);
+                    return;
+                  }
+                  setEvProgress(null);
                   // Perkiraan di klien; jam selesai yang sah dicatat server.
                   const took = formatHours(durationHours(running.startSecs, jakartaNow(serverNow()).secs));
                   finish.run(
@@ -335,7 +376,7 @@ export function TimerPanel({
                   );
                 }}
               >
-                {finish.pending ? "Menyimpan…" : "Simpan dan hentikan jam"}
+                {evProgress !== null ? "Mengunggah evidence…" : finish.pending ? "Menyimpan…" : "Simpan dan hentikan jam"}
               </button>
             </>
           }
@@ -357,11 +398,33 @@ export function TimerPanel({
           >
             <textarea value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
+          <div className="finish-evidence">
+            <FileDrop
+              label="Upload evidence (opsional): foto atau dokumen"
+              accept={`${PHOTO_ACCEPT},${DOCUMENT_ACCEPT}`}
+              file={evFile}
+              onFile={pickEvidence}
+              disabled={evProgress !== null || finish.pending}
+              photo={evFile ? validateEvidenceMetadata(evFile, "photo") === null : true}
+            />
+            <Field label="Atau link evidence (opsional)">
+              <input type="url" value={evLink} placeholder="https://…" disabled={evProgress !== null || finish.pending} onChange={(e) => { setEvLink(e.target.value); setEvError(""); }} />
+            </Field>
+            {evProgress !== null && (
+              <div style={{ marginBottom: 12 }}>
+                <div className="bar" role="progressbar" aria-label="Kemajuan unggah evidence" aria-valuenow={evProgress} aria-valuemin={0} aria-valuemax={100}>
+                  <i style={{ width: `${evProgress}%` }} />
+                </div>
+                <p className="note">Mengunggah evidence… {evProgress}%</p>
+              </div>
+            )}
+            {evError && <p className="err" role="alert">{evError}</p>}
+          </div>
           {finish.errors.status && <p className="err">{finish.errors.status}</p>}
           {finish.errors.form && <p className="err" role="alert">{finish.errors.form}</p>}
           <p className="note" style={{ marginBottom: 12 }}>
-            Jam selesai dicatat otomatis saat Anda menyimpan. Bukti (link, foto, atau dokumen)
-            bisa ditambahkan dari daftar pekerjaan.
+            Jam selesai dicatat otomatis saat Anda menyimpan. Evidence bersifat opsional dan
+            bisa juga ditambahkan nanti dari daftar pekerjaan.
           </p>
         </Dialog>
       </>
