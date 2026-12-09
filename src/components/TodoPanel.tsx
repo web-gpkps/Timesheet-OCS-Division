@@ -230,16 +230,11 @@ export function AddTodoDialog({
   const [activity, setActivity] = useState("");
   const [description, setDescription] = useState("");
   const [forDate, setForDate] = useState(today);
-  // Kegiatan di luar daftar: nama diketik sendiri, kategorinya dibatasi ke kelompok "9. Di luar rencana kerja".
-  const [custom, setCustom] = useState(true);
+  // Judul yang diketik di menu Kegiatan dan tidak ada di daftar: masuk rencana di luar agenda lewat satu kegiatan penampung di kelompok 9.
   const [title, setTitle] = useState("");
-  // Tanpa pilihan kategori: kegiatan buatan sendiri otomatis memakai satu kegiatan penampung di kelompok 9.
   const adhoc = activities.filter((a) => a.group.startsWith("9"));
   const adhocActivity = (adhoc.find((a) => a.code === "X04") ?? adhoc[0])?.name ?? "";
-
-  function toggleCustom(on: boolean) {
-    setCustom(on);
-  }
+  const custom = title !== "";
 
   const payload = custom
     ? {
@@ -287,28 +282,15 @@ export function AddTodoDialog({
           onChange={(e) => setForDate(e.target.value)}
         />
       </Field>
-      <div className="field">
-        <label><span>Kegiatan</span></label>
-        <div className="seg-pick" role="radiogroup" aria-label="Cara mengisi kegiatan" style={{ marginBottom: 10 }}>
-          <label>
-            <input type="radio" name="cara-kegiatan" checked={custom} onChange={() => toggleCustom(true)} />
-            Tambah kegiatan (diketik)
-          </label>
-          <label>
-            <input type="radio" name="cara-kegiatan" checked={!custom} onChange={() => toggleCustom(false)} />
-            Pilih kegiatan
-          </label>
-        </div>
-      </div>
-      {custom ? (
-        <Field label="Judul kegiatan" error={add.errors.description ?? add.errors.activity}>
-          <input value={title} maxLength={200} placeholder="Contoh: Persiapan tamu audit BPK" onChange={(e) => setTitle(e.target.value)} />
-        </Field>
-      ) : (
-        <Field label="Cari atau pilih dari daftar" error={add.errors.activity}>
-          <ActivitySelect value={activity} onChange={setActivity} options={activities} />
-        </Field>
-      )}
+      <Field label="Kegiatan" error={add.errors.activity}>
+        <ActivitySelect
+          value={activity}
+          display={custom ? `Di luar agenda: ${title}` : undefined}
+          onChange={(v) => { setActivity(v); setTitle(""); }}
+          onAddCustom={(t) => { setActivity(""); setTitle(t); }}
+          options={activities}
+        />
+      </Field>
       <Field label={custom ? "Uraian (opsional)" : "Apa yang akan dikerjakan"} error={custom ? undefined : add.errors.description}>
         <textarea value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} />
       </Field>

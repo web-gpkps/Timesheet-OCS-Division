@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { ExportMenu } from "@/components/ExportMenu";
+import { RekapFilter } from "@/components/RekapFilter";
 import { readEntries, toViews } from "@/data/entries";
 import { readMaster } from "@/data/master";
 import { GroupHoursTable } from "@/components/GroupHoursTable";
@@ -78,19 +79,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Searc
         ))}
       </nav>
 
-      <form className="filters no-print" method="get">
-        <input type="hidden" name="tab" value={tab} />
-        {tab === "tahunan" ? (
-          <div className="field">
-            <label><span>Tahun</span><input type="number" name="tahun" defaultValue={year} min={MIN_YEAR} max={MAX_YEAR} /></label>
-          </div>
-        ) : (
-          <div className="field">
-            <label><span>Bulan</span><input type="month" name="bulan" defaultValue={month} min={`${MIN_YEAR}-01`} max={`${MAX_YEAR}-12`} /></label>
-          </div>
-        )}
-        <button className="btn">Tampilkan</button>
-      </form>
+      <RekapFilter tab={tab} kind={tab === "tahunan" ? "tahun" : "bulan"} value={tab === "tahunan" ? String(year) : month} min={MIN_YEAR} max={MAX_YEAR} />
 
       {tab === "laporan" && <MonthlyReport month={month} title={`${monthName(m! - 1)} ${y}`} views={views} staff={monthStaff} holidays={holidays} abk={master.abk} groups={master.groups} />}
       {tab === "harian" && <DailyCompleteness month={month} title={`${monthName(m! - 1)} ${y}`} views={views} staff={monthStaff} master={master} today={now.date} />}

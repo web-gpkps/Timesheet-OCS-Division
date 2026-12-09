@@ -98,17 +98,15 @@ export function EntryEditor({
   const [status, setStatus] = useState<EntryRow["status"]>("Selesai");
   const [note, setNote] = useState("");
   const [reason, setReason] = useState("");
-  // Hanya saat mengisi baru: kegiatan boleh diketik sendiri (dicatat di kegiatan penampung kelompok 9).
-  const [custom, setCustom] = useState(true);
+  // Hanya saat mengisi baru: judul yang diketik di menu Kegiatan dan tidak ada di daftar (dicatat di kegiatan penampung kelompok 9).
   const [title, setTitle] = useState("");
   const adhoc = activities.filter((a) => a.group.startsWith("9"));
   const adhocActivity = (adhoc.find((a) => a.code === "X04") ?? adhoc[0])?.name ?? "";
-  const typed = !entry && custom;
+  const typed = !entry && title !== "";
   const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    setCustom(true);
     setTitle("");
     clear();
     setDate(entry?.date ?? today);
@@ -196,30 +194,15 @@ export function EntryEditor({
             </Field>
           )}
         </div>
-        {!entry && (
-          <div className="field">
-            <label><span>Kegiatan</span></label>
-            <div className="seg-pick" role="radiogroup" aria-label="Cara mengisi kegiatan" style={{ marginBottom: 10 }}>
-              <label>
-                <input type="radio" name="cara-kegiatan-manual" checked={custom} onChange={() => setCustom(true)} />
-                Tambah kegiatan (diketik)
-              </label>
-              <label>
-                <input type="radio" name="cara-kegiatan-manual" checked={!custom} onChange={() => setCustom(false)} />
-                Pilih kegiatan
-              </label>
-            </div>
-          </div>
-        )}
-        {typed ? (
-          <Field label="Judul kegiatan" error={errors.description ?? errors.activity}>
-            <input value={title} maxLength={200} placeholder="Contoh: Persiapan tamu audit BPK" onChange={(e) => setTitle(e.target.value)} />
-          </Field>
-        ) : (
-          <Field label={entry ? "Kegiatan" : "Cari atau pilih dari daftar"} error={errors.activity}>
-            <ActivitySelect value={activity} onChange={setActivity} options={activities} />
-          </Field>
-        )}
+        <Field label="Kegiatan" error={errors.activity}>
+          <ActivitySelect
+            value={activity}
+            display={typed ? `Di luar agenda: ${title}` : undefined}
+            onChange={(v) => { setActivity(v); setTitle(""); }}
+            onAddCustom={entry ? undefined : (t) => { setActivity(""); setTitle(t); }}
+            options={activities}
+          />
+        </Field>
         <Field
           label={typed ? "Uraian pekerjaan / output (opsional)" : "Uraian pekerjaan / output"}
           error={typed ? undefined : errors.description}

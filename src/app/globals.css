@@ -997,3 +997,6 @@ body:not(:has(.tabbar)) .install-sheet, body:not(:has(.tabbar)) .install-pill { 
   .filters:has(.hist-period) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filters:has(.hist-period) > .field:first-child { grid-column: 1 / -1; }
 }
+
+/* Pop up penguncian login: hitung mundur besar di tengah. */
+.lock-count { margin: 4px 0 6px; text-align: center; font-family: var(--font-sign); font-size: clamp(56px, 16vw, 84px); line-height: 1; font-weight: 700; color: var(--green-deep); font-variant-numeric: tabular-nums; }

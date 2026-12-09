@@ -80,7 +80,8 @@ export async function loginAction(name: string, pin: string): Promise<ActionResu
   if (typeof name !== "string" || typeof pin !== "string") return failure("Data tidak valid.");
   return guarded(async () => {
     const result = await login(name, pin);
-    if (!result.ok) return failure(result.error);
+    // `kunci`: sisa detik penguncian, dipakai layar Masuk untuk pop up hitung mundur.
+    if (!result.ok) return { ok: false, errors: { form: result.error, ...(result.lockSeconds ? { kunci: String(result.lockSeconds) } : {}) } };
     // Mode Supabase: sesi sudah dipasang oleh Supabase Auth saat masuk.
     if (!isSupabaseTransport()) (await cookies()).set(SESSION_COOKIE, createSessionToken(result.user.name), {
       httpOnly: true,

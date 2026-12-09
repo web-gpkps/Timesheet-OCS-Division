@@ -15,7 +15,8 @@ import { invalidateMaster, readMaster } from "./master";
 
 const RANGE = `'${TAB.akun}'!A2:H`;
 const MAX_FAILURES = 5;
-const LOCK_MINUTES = 15;
+/** Jeda setelah terlalu banyak kata sandi salah. Layar Masuk menampilkan hitung mundurnya. */
+const LOCK_MINUTES = 1;
 
 const text = (v: CellValue | undefined): string => (v === undefined ? "" : String(v).trim());
 
@@ -52,7 +53,10 @@ async function loadAccounts(): Promise<AccountRow[]> {
 
 export type LoginResult =
   | { ok: true; user: SessionUser }
-  | { ok: false; error: string };
+  /** `lockSeconds`: akun sedang dikunci, sisa detiknya (untuk hitung mundur di layar Masuk). */
+  | { ok: false; error: string; lockSeconds?: number };
+
+const LOCKED = "Akun dikunci sementara karena terlalu banyak kata sandi salah.";
 
 /** Same message for "no such person" and "wrong PIN", so the form does not reveal which names exist. */
 const BAD_CREDENTIALS = "Nama atau kata sandi salah.";
@@ -81,8 +85,7 @@ async function loginSupabase(name: string, pin: string): Promise<LoginResult> {
   if (!begin || !begin.aktif) return { ok: false, error: BAD_CREDENTIALS };
   const lockedUntil = begin.terkunci_hingga ? Date.parse(begin.terkunci_hingga) : 0;
   if (lockedUntil > Date.now()) {
-    const minutes = Math.ceil((lockedUntil - Date.now()) / 60_000);
-    return { ok: false, error: `Akun terkunci karena terlalu banyak percobaan. Coba lagi dalam ${minutes} menit.` };
+    return { ok: false, error: LOCKED, lockSeconds: Math.ceil((lockedUntil - Date.now()) / 1000) };
   }
   let { error } = await (await supabaseSession()).auth.signInWithPassword({ email: begin.email, password: pin });
   if (error && error.status !== 429) {
@@ -105,7 +108,7 @@ async function loginSupabase(name: string, pin: string): Promise<LoginResult> {
     });
     const locked = !!state?.terkunci_hingga && Date.parse(state.terkunci_hingga) > Date.now();
     await logAction(name, locked ? "Login terkunci" : "Login gagal", name, `percobaan ke-${locked ? MAX_FAILURES : (state?.gagal ?? "?")}`);
-    return { ok: false, error: locked ? `Terlalu banyak percobaan. Akun dikunci ${LOCK_MINUTES} menit.` : BAD_CREDENTIALS };
+    return locked ? { ok: false, error: LOCKED, lockSeconds: LOCK_MINUTES * 60 } : { ok: false, error: BAD_CREDENTIALS };
   }
   await db.call("ts_login_ok", { p_id: begin.id });
   invalidateMaster();
@@ -124,8 +127,7 @@ export async function login(name: string, pin: string): Promise<LoginResult> {
   }
   const now = Date.now();
   if (account.lockedUntil > now) {
-    const minutes = Math.ceil((account.lockedUntil - now) / 60_000);
-    return { ok: false, error: `Akun terkunci karena terlalu banyak percobaan. Coba lagi dalam ${minutes} menit.` };
+    return { ok: false, error: LOCKED, lockSeconds: Math.ceil((account.lockedUntil - now) / 1000) };
   }
   const write = (failures: number, lockedUntil: number, lastLogin?: string) =>
     getTransport().writeRanges([
@@ -139,12 +141,7 @@ export async function login(name: string, pin: string): Promise<LoginResult> {
     const locked = failures >= MAX_FAILURES;
     await write(locked ? 0 : failures, locked ? now + LOCK_MINUTES * 60_000 : 0);
     await logAction(name, locked ? "Login terkunci" : "Login gagal", name, `percobaan ke-${failures}`);
-    return {
-      ok: false,
-      error: locked
-        ? `Terlalu banyak percobaan. Akun dikunci ${LOCK_MINUTES} menit.`
-        : BAD_CREDENTIALS,
-    };
+    return locked ? { ok: false, error: LOCKED, lockSeconds: LOCK_MINUTES * 60 } : { ok: false, error: BAD_CREDENTIALS };
   }
   await write(0, 0, stamp());
   const master = await readMaster();
