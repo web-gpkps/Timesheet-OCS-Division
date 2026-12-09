@@ -26,6 +26,7 @@ import {
   finishEntry,
   readEntries,
   readEntriesFresh,
+  editEntryText,
   startEntry,
   updateEntry,
 } from "@/data/entries";
@@ -253,6 +254,21 @@ export async function updateEntryAction(id: string, raw: unknown): Promise<Actio
     const result = await updateEntry(user, id, parsed.value);
     if (!result.ok) return result;
     if (result.value) await carryOverTertunda(id);
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+/** Edit judul (kegiatan) dan keterangan (uraian) satu pekerjaan, tanpa mengubah jam atau status. */
+export async function editEntryTextAction(id: string, raw: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof id !== "string" || !id) return failure("Pekerjaan tidak valid.");
+  return guarded(async () => {
+    const master = await readMaster();
+    const parsed = validateStart(raw, master.activities);
+    if (!parsed.ok) return parsed;
+    const result = await editEntryText(user, id, { activity: parsed.value.activity, description: parsed.value.description });
+    if (!result.ok) return result;
     refresh();
     return { ok: true as const };
   });

@@ -7,6 +7,7 @@ import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
 import type { ProgressUpdate } from "@/domain/progress";
 import { Dialog, Field } from "./Dialog";
 import { ElapsedClock, WallClock, elapsedMs, useServerClock } from "./Elapsed";
+import { EditTextDialog } from "./EntryDialogs";
 import { ProgressLog } from "./ProgressLog";
 import { AddTodoDialog, TodoList, type TodoItem } from "./TodoPanel";
 import { useRunner } from "./use-runner";
@@ -61,6 +62,7 @@ export function TimerPanel({
   const [note, setNote] = useState("");
   const [finalText, setFinalText] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   // Lama berjalan saat dialog dibuka; jam yang berdetak tidak ikut ke dalam dialog.
   const [elapsedAtOpen, setElapsedAtOpen] = useState(0);
 
@@ -121,6 +123,9 @@ export function TimerPanel({
         <p className="what">{running.activity}</p>
         <p className="sub">
           {running.description} · mulai {formatClock(running.startSecs)}
+          <button type="button" className="edit-mini on-dark no-print no-present" aria-label="Edit judul dan keterangan pekerjaan yang berjalan" onClick={() => setEditOpen(true)}>
+            Edit
+          </button>
         </p>
 
         {!stale && (
@@ -151,6 +156,7 @@ export function TimerPanel({
         {plan}
       </section>
         {addDialog}
+        <EditTextDialog entry={editOpen ? running : null} activities={activities} onClose={() => setEditOpen(false)} />
 
         <Dialog
           open={finishing}

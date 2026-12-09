@@ -453,6 +453,30 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
   });
 }
 
+/**
+ * Edit ringan: hanya judul (kegiatan) dan keterangan (uraian) yang berubah. Jam, status, bukti, dan progress tidak disentuh, dan baris
+ * tidak ditandai "Dikoreksi", jadi tidak perlu alasan. Perubahan tetap tercatat di Log (sebelum dan sesudah).
+ */
+export function editEntryText(user: SessionUser, id: string, input: { activity: string; description: string }): Promise<Result> {
+  return serialized(async () => {
+    const { entries } = await loadRows();
+    const entry = findById(entries, id);
+    if (!entry) return fail("Pekerjaan tidak ditemukan.");
+    if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh mengubah pekerjaan orang lain.");
+    if (entry.activity === input.activity && entry.description === input.description) return { ok: true, value: undefined };
+    const cell = (col: string) => `'${TAB.input}'!${col}${entry.row}`;
+    await getTransport().writeRanges([
+      { range: `${cell("C")}:D${entry.row}`, values: [[input.activity, input.description]] },
+      { range: cell("S"), values: [[stamp()]] },
+    ]);
+    await logAction(
+      user.name, "Edit", entry.id,
+      `sebelum: “${entry.activity}” “${entry.description}” | sesudah: “${input.activity}” “${input.description}”`,
+    );
+    return { ok: true, value: undefined };
+  });
+}
+
 /** Removing an entry blanks its input cells; the sheet's formula columns and row stay put. */
 export function deleteEntry(user: SessionUser, id: string, reason: string): Promise<Result> {
   return serialized(async () => {

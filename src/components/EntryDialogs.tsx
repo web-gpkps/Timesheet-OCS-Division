@@ -6,6 +6,7 @@ import {
   addProgressLinkAction,
   attachProgressEvidenceAction,
   deleteEntryAction,
+  editEntryTextAction,
   manualEntryAction,
   updateEntryAction,
 } from "@/app/actions";
@@ -237,6 +238,79 @@ export function EntryEditor({
         </Field>
         {errors.form && <p className="err" role="alert" data-form-error>{errors.form}</p>}
       </div>
+    </Dialog>
+  );
+}
+
+/**
+ * Edit ringan judul (kegiatan) dan keterangan (uraian) satu pekerjaan. Jam, status, dan bukti tidak berubah; tidak perlu alasan.
+ * Menu Kegiatan sama dengan Mulai pekerjaan: ketikan yang tidak ada di daftar masuk sebagai "di luar agenda".
+ */
+export function EditTextDialog({
+  entry,
+  activities,
+  onClose,
+}: {
+  entry: Pick<EntryRow, "id" | "activity" | "description"> | null;
+  activities: readonly ActivityOption[];
+  onClose: () => void;
+}) {
+  const { pending, errors, run, clear } = useRunner();
+  const [activity, setActivity] = useState("");
+  const [description, setDescription] = useState("");
+  const [title, setTitle] = useState("");
+  const adhoc = activities.filter((a) => a.group.startsWith("9"));
+  const adhocActivity = (adhoc.find((a) => a.code === "X04") ?? adhoc[0])?.name ?? "";
+  const custom = title !== "";
+
+  useEffect(() => {
+    if (!entry) return;
+    clear();
+    setActivity(entry.activity);
+    setDescription(entry.description);
+    setTitle("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry?.id]);
+
+  const payload = custom
+    ? { activity: adhocActivity, description: [title.trim(), description.trim()].filter(Boolean).join(" — ") }
+    : { activity, description };
+
+  return (
+    <Dialog
+      open={entry !== null}
+      onClose={onClose}
+      title="Edit pekerjaan"
+      description="Mengubah judul (kegiatan) dan keterangan saja. Jam, status, dan bukti tidak berubah. Perubahan tercatat di Log Aktivitas."
+      footer={
+        <>
+          <button className="btn" onClick={onClose} disabled={pending}>Batal</button>
+          <button
+            className="btn go"
+            disabled={pending}
+            onClick={() =>
+              entry &&
+              run(() => editEntryTextAction(entry.id, payload), onClose, { success: "Perubahan disimpan.", refreshOnError: true, refresh: false })
+            }
+          >
+            {pending ? "Menyimpan…" : "Simpan"}
+          </button>
+        </>
+      }
+    >
+      <Field label="Judul (kegiatan)" error={errors.activity}>
+        <ActivitySelect
+          value={activity}
+          display={custom ? `Di luar agenda: ${title}` : undefined}
+          onChange={(v) => { setActivity(v); setTitle(""); }}
+          onAddCustom={(t) => { setActivity(""); setTitle(t); }}
+          options={activities}
+        />
+      </Field>
+      <Field label="Keterangan" error={errors.description}>
+        <textarea value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} />
+      </Field>
+      {errors.form && <p className="err" role="alert">{errors.form}</p>}
     </Dialog>
   );
 }

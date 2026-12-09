@@ -10,6 +10,7 @@ import { scrollToTimerOnPhone } from "@/lib/scroll-timer";
 import { useRunner } from "./use-runner";
 import {
   DeleteEntryDialog,
+  EditTextDialog,
   EntryEditor,
   EvidenceDialog,
   entryTimeRange,
@@ -63,6 +64,7 @@ export function EntriesTable({
   const cont = useRunner();
   const [continuingId, setContinuingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [textId, setTextId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [evidenceId, setEvidenceId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -123,7 +125,19 @@ export function EntriesTable({
                   <td data-label="Jam" className="tnum">{entryTimeRange(e)}</td>
                   <td data-label="Pekerjaan" className="clip">
                     <b style={{ fontWeight: 600 }}>{e.activity}</b>
-                    <div>{e.description}</div>
+                    <div>
+                      {e.description}
+                      {canChange(e) && (
+                        <button
+                          type="button"
+                          className="edit-mini no-print no-present"
+                          aria-label={`Edit judul dan keterangan ${rowContext(e)}`}
+                          onClick={() => setTextId(e.id)}
+                        >
+                          Edit
+                        </button>
+                      )}
+                    </div>
                     <ProgressMini items={e.progress} />
                     {e.note && <div className="sub">Catatan: {e.note}</div>}
                     {e.source === "koreksi" && (
@@ -201,6 +215,7 @@ export function EntriesTable({
         </div>
       )}
 
+      <EditTextDialog entry={byId(textId)} activities={activities} onClose={() => setTextId(null)} />
       <EntryEditor
         open={creating || editingId !== null}
         onClose={() => { setCreating(false); setEditingId(null); }}
