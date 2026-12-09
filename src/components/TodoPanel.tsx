@@ -70,7 +70,12 @@ export function TodoList({
   }, [confirmId]);
 
   const visible = todos.filter((t) => t.status !== "Batal" && t.date <= today);
-  const waiting = waitingTodos(visible);
+  // Urutan kartu: yang belum mulai paling atas (rencana terbaru di atas sendiri), lalu yang berjalan, lalu yang selesai.
+  const ordered = [
+    ...visible.filter((t) => t.status === "Belum").reverse(),
+    ...visible.filter((t) => t.status === "Berjalan"),
+    ...visible.filter((t) => t.status === "Selesai"),
+  ];
   const doneCount = visible.filter((t) => t.status === "Selesai").length;
   const upcoming = todos
     .filter((t) => t.status === "Belum" && t.date > today)
@@ -171,7 +176,7 @@ export function TodoList({
         </div>
       ) : (
         <ul className="todo">
-          {[...waiting, ...visible.filter((t) => t.status === "Selesai")].map((t) => (
+          {ordered.map((t) => (
             <li
               key={t.id}
               className={[
