@@ -28,6 +28,9 @@ export interface RunningInfo {
  */
 export function TimerPanel({
   running,
+  runnings = running ? [running] : [],
+  multi = false,
+  onSelect,
   activities,
   serverEpoch,
   today,
@@ -35,7 +38,14 @@ export function TimerPanel({
   todos,
   finishRequest,
 }: {
+  /** Pekerjaan yang sedang ditampilkan di panel ini (yang dipilih bila ada beberapa). */
   running: RunningInfo | null;
+  /** Semua pekerjaan berjalan milik sendiri; lebih dari satu hanya untuk akun multi task. */
+  runnings?: readonly RunningInfo[];
+  /** Akun multi task: form Mulai tetap tampil dan rencana bisa dimulai walau ada pekerjaan berjalan. */
+  multi?: boolean;
+  /** Pilih pekerjaan mana yang tampil di panel ini. */
+  onSelect?: (id: string) => void;
   activities: readonly ActivityOption[];
   /** Rencana kerja hari ini; tampil di panel ini supaya Mulai ada di satu tempat. */
   todos: readonly TodoItem[];
@@ -104,21 +114,85 @@ export function TimerPanel({
           Tambah rencana
         </button>
       </div>
-      <TodoList todos={todos} today={today} busy={running !== null} />
+      <TodoList
+        todos={todos}
+        today={today}
+        busy={running !== null && !multi}
+        runningIds={runnings.map((r) => r.id)}
+        selectedId={running?.id ?? null}
+        onSelect={onSelect}
+      />
     </div>
   );
   const addDialog = <AddTodoDialog open={addOpen} onClose={() => setAddOpen(false)} activities={activities} today={today} />;
 
+  const startDeck = (parallel: boolean) => (
+    <section className={parallel ? "deck start-more" : "deck"} aria-label={parallel ? "Mulai pekerjaan lain" : "Mulai pekerjaan"}>
+      <h2>{parallel ? "Mulai pekerjaan lain" : "Mulai pekerjaan"}</h2>
+      {!parallel && <WallClock serverEpoch={serverEpoch} />}
+      <p className="sub" style={{ marginBottom: 16 }}>
+        {parallel ? "Berjalan bersamaan dengan pekerjaan di atas. Jam mulai dicatat otomatis." : "Jam mulai dicatat otomatis saat Anda menekan tombol."}
+      </p>
+      <Field label="Kegiatan" error={start.errors.activity}>
+        <ActivitySelect
+          value={activity}
+          display={customTitle ? `Di luar agenda: ${customTitle}` : undefined}
+          onChange={(v) => { setActivity(v); setTodoId(undefined); setCustomTitle(""); }}
+          onAddCustom={(title) => { setActivity(adhocActivity); setDescription(title); setTodoId(undefined); setCustomTitle(title); }}
+          options={activities}
+        />
+      </Field>
+      <Field label="Uraian pekerjaan" error={start.errors.description}>
+        <input
+          value={description}
+          maxLength={500}
+          placeholder="Contoh: Cek 14 laporan baru, 2 dieskalasi ke CGK"
+          onChange={(e) => setDescription(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter yang menutup komposisi IME (Jepang, Mandarin, Korea) bukan perintah Mulai.
+            // Safari melaporkannya dengan isComposing=false tetapi keyCode 229.
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && !start.pending) submitStart();
+          }}
+        />
+      </Field>
+      {start.errors.form && <p className="err" role="alert" style={{ marginBottom: 10 }}>{start.errors.form}</p>}
+      <button
+        className="btn go big"
+        disabled={start.pending}
+        onClick={submitStart}
+      >
+        {start.pending ? "Memulai…" : "Mulai"}
+      </button>
+      {plan}
+    </section>
+  );
+
   if (running) {
     const stale = running.date !== today;
 
-    return (
-      <>
-      <section className="deck live" aria-label="Pekerjaan berjalan">
+    const liveDeck = (
+      <section className="deck live" aria-label="Pekerjaan berjalan" key={running.id}>
         <h2>
           <span className="pulse" aria-hidden />
           Sedang dikerjakan
+          {runnings.length > 1 && <span className="run-count">{runnings.length} berjalan</span>}
         </h2>
+        {runnings.length > 1 && (
+          <div className="run-tabs no-print no-present" role="group" aria-label="Pilih pekerjaan berjalan">
+            {runnings.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                className={r.id === running.id ? "on" : ""}
+                aria-pressed={r.id === running.id}
+                title={`${r.activity}: ${r.description}`}
+                onClick={() => onSelect?.(r.id)}
+              >
+                {r.description}
+              </button>
+            ))}
+          </div>
+        )}
         <ElapsedClock serverEpoch={serverEpoch} running={running} stale={stale} />
         <p className="what">{running.activity}</p>
         <p className="sub">
@@ -153,8 +227,20 @@ export function TimerPanel({
             </button>
           </div>
         )}
-        {plan}
+        {!multi && plan}
       </section>
+    );
+
+    return (
+      <>
+        {multi ? (
+          <div className="stack">
+            {liveDeck}
+            {startDeck(true)}
+          </div>
+        ) : (
+          liveDeck
+        )}
         {addDialog}
         <EditTextDialog entry={editOpen ? running : null} activities={activities} onClose={() => setEditOpen(false)} />
 
@@ -220,45 +306,8 @@ export function TimerPanel({
 
   return (
     <>
-    <section className="deck" aria-label="Mulai pekerjaan">
-      <h2>Mulai pekerjaan</h2>
-      <WallClock serverEpoch={serverEpoch} />
-      <p className="sub" style={{ marginBottom: 16 }}>
-        Jam mulai dicatat otomatis saat Anda menekan tombol.
-      </p>
-      <Field label="Kegiatan" error={start.errors.activity}>
-        <ActivitySelect
-          value={activity}
-          display={customTitle ? `Di luar agenda: ${customTitle}` : undefined}
-          onChange={(v) => { setActivity(v); setTodoId(undefined); setCustomTitle(""); }}
-          onAddCustom={(title) => { setActivity(adhocActivity); setDescription(title); setTodoId(undefined); setCustomTitle(title); }}
-          options={activities}
-        />
-      </Field>
-      <Field label="Uraian pekerjaan" error={start.errors.description}>
-        <input
-          value={description}
-          maxLength={500}
-          placeholder="Contoh: Cek 14 laporan baru, 2 dieskalasi ke CGK"
-          onChange={(e) => setDescription(e.target.value)}
-          onKeyDown={(e) => {
-            // Enter yang menutup komposisi IME (Jepang, Mandarin, Korea) bukan perintah Mulai.
-            // Safari melaporkannya dengan isComposing=false tetapi keyCode 229.
-            if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && !start.pending) submitStart();
-          }}
-        />
-      </Field>
-      {start.errors.form && <p className="err" role="alert" style={{ marginBottom: 10 }}>{start.errors.form}</p>}
-      <button
-        className="btn go big"
-        disabled={start.pending}
-        onClick={submitStart}
-      >
-        {start.pending ? "Memulai…" : "Mulai"}
-      </button>
-      {plan}
-    </section>
-    {addDialog}
+      {startDeck(false)}
+      {addDialog}
     </>
   );
 }

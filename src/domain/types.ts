@@ -73,6 +73,12 @@ export interface Entry {
 }
 
 export interface EntryView extends Entry {
+  /**
+   * `hours` di tampilan ini adalah jam yang dikreditkan: sama dengan lama sebenarnya, kecuali pekerjaan yang jamnya
+   * tumpang tindih dengan pekerjaan lain milik orang yang sama (multi task), yang dibagi rata agar tidak terhitung dua kali.
+   * `realHours` selalu lama sebenarnya (jam selesai dikurangi jam mulai), dipakai untuk kolom Durasi.
+   */
+  realHours?: number | null;
   jabatan: string;
   code: string;
   group: string;

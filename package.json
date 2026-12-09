@@ -8,7 +8,7 @@
     "build": "node node_modules/next/dist/bin/next build",
     "start": "node node_modules/next/dist/bin/next start",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
-    "test": "node node_modules/tsx/dist/cli.mjs --test tests/unit/report.test.ts tests/unit/time.test.ts tests/unit/validate.test.ts tests/unit/evidence.test.ts tests/unit/caching-transport.test.ts tests/unit/jadwal.test.ts tests/unit/pengingat.test.ts tests/unit/sync.test.ts",
+    "test": "node node_modules/tsx/dist/cli.mjs --test tests/unit/report.test.ts tests/unit/time.test.ts tests/unit/validate.test.ts tests/unit/evidence.test.ts tests/unit/caching-transport.test.ts tests/unit/jadwal.test.ts tests/unit/pengingat.test.ts tests/unit/sync.test.ts tests/unit/overlap.test.ts",
     "setup-sheet": "node node_modules/tsx/dist/cli.mjs scripts/setup-sheet.ts",
     "authorize-drive": "node node_modules/tsx/dist/cli.mjs scripts/authorize-drive.ts",
     "export-fixture": "python scripts/export-fixture.py",

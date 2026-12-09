@@ -17,6 +17,8 @@ export interface TodoItem {
   status: "Belum" | "Berjalan" | "Selesai" | "Batal";
   /** Berasal dari pekerjaan yang diputuskan Tertunda: ditandai menonjol sampai selesai. */
   tertunda?: boolean;
+  /** Pekerjaan (timer) yang sedang berjalan untuk rencana ini; ada hanya saat status Berjalan. */
+  entryId?: string;
 }
 
 /** Rencana yang masih menunggu atau berjalan (dipakai untuk hitungan di tab). */
@@ -33,11 +35,19 @@ export function TodoList({
   todos,
   today,
   busy,
+  runningIds = [],
+  selectedId = null,
+  onSelect,
 }: {
   todos: readonly TodoItem[];
   today: string;
   /** A task is already running, so nothing else can be started. */
   busy: boolean;
+  /** Pekerjaan berjalan milik sendiri; kartu rencana Berjalan yang cocok bisa diklik untuk memilihnya. */
+  runningIds?: readonly string[];
+  /** Pekerjaan yang sedang tampil di panel atas. */
+  selectedId?: string | null;
+  onSelect?: (entryId: string) => void;
 }) {
   const act = useRunner();
   const busyHintId = useId();
@@ -71,6 +81,10 @@ export function TodoList({
         ))
       : null;
   const orphanErrors = actErrors.length > 0 && (actingId === null || !listed.has(actingId));
+
+  // Rencana Berjalan yang pekerjaannya ada di daftar berjalan: kartunya bisa diklik.
+  const pickable = (t: TodoItem): boolean =>
+    !!onSelect && t.status === "Berjalan" && !!t.entryId && runningIds.includes(t.entryId);
 
   const startPlan = (t: TodoItem) => {
     setConfirmId(null);
@@ -149,14 +163,37 @@ export function TodoList({
       ) : (
         <ul className="todo">
           {[...waiting, ...visible.filter((t) => t.status === "Selesai")].map((t) => (
-            <li key={t.id} className={t.status === "Selesai" ? "done" : t.tertunda ? "tertunda" : ""}>
-              <div className="txt">
-                <b>{t.description}</b>
-                <span>
-                  {t.activity}
-                  {t.date !== today ? ` · rencana ${formatDateShort(t.date)}` : ""}
-                </span>
-              </div>
+            <li
+              key={t.id}
+              className={[
+                t.status === "Selesai" ? "done" : t.tertunda ? "tertunda" : "",
+                pickable(t) ? "pick" : "",
+                pickable(t) && t.entryId === selectedId ? "sel" : "",
+              ].filter(Boolean).join(" ")}
+            >
+              {pickable(t) ? (
+                <button
+                  type="button"
+                  className="txt pick"
+                  aria-pressed={t.entryId === selectedId}
+                  title="Tampilkan di panel Sedang dikerjakan"
+                  onClick={() => { onSelect?.(t.entryId!); scrollToTimerOnPhone(); }}
+                >
+                  <b>{t.description}</b>
+                  <span>
+                    {t.activity}
+                    {t.date !== today ? ` · rencana ${formatDateShort(t.date)}` : ""}
+                  </span>
+                </button>
+              ) : (
+                <div className="txt">
+                  <b>{t.description}</b>
+                  <span>
+                    {t.activity}
+                    {t.date !== today ? ` · rencana ${formatDateShort(t.date)}` : ""}
+                  </span>
+                </div>
+              )}
               {t.tertunda && t.status !== "Selesai" && <span className="mark tertunda">Tertunda</span>}
               {t.status === "Belum" && confirmId !== t.id && (
                 <button

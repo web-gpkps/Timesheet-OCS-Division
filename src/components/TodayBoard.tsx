@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Routine } from "@/domain/jadwal";
 import type { ActivityOption } from "./ActivitySelect";
 import { AgendaPanel, type AgendaItem, type RoutineHistoryItem } from "./AgendaPanel";
@@ -15,7 +15,8 @@ import type { TodoItem } from "./TodoPanel";
 
 /** The working surface of "Hari ini": clock, day ribbon, plan, and the day's entries. */
 export function TodayBoard({
-  running,
+  runnings,
+  multi,
   activities,
   todos,
   agenda,
@@ -32,7 +33,10 @@ export function TodayBoard({
   showPerson,
   canSeeTeam,
 }: {
-  running: RunningInfo | null;
+  /** Semua pekerjaan berjalan milik sendiri (akun multi task bisa lebih dari satu), yang paling baru di akhir. */
+  runnings: readonly RunningInfo[];
+  /** Akun ini boleh menjalankan beberapa pekerjaan sekaligus. */
+  multi: boolean;
   activities: readonly ActivityOption[];
   todos: readonly TodoItem[];
   agenda: readonly AgendaItem[];
@@ -54,13 +58,29 @@ export function TodayBoard({
   const shown = scope === "mine" ? entries.filter((e) => e.name === viewerName) : entries;
   const [requestEdit, setRequestEdit] = useState<{ id: string; nonce: number } | null>(null);
   const [finishRequest, setFinishRequest] = useState<{ nonce: number } | null>(null);
+  // Pekerjaan yang tampil di panel atas: yang dipilih lewat klik kartu, bawaannya yang paling baru dimulai.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = runnings.find((r) => r.id === selectedId) ?? runnings[runnings.length - 1] ?? null;
+  // Pekerjaan yang baru dimulai langsung menjadi yang tampil di panel atas.
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = new Set(runnings.map((r) => r.id));
+    const fresh = seen.current ? runnings.filter((r) => !seen.current!.has(r.id)) : [];
+    seen.current = ids;
+    if (fresh.length > 0) setSelectedId(fresh[fresh.length - 1]!.id);
+  }, [runnings]);
+  // Satu pekerjaan berjalan menahan Mulai kecuali akun multi task.
+  const busy = runnings.length > 0 && !multi;
 
   return (
     <div className="stack">
       <DayWatch serverEpoch={serverEpoch} today={today} />
       <div className="cols today-cols">
         <TimerPanel
-          running={running}
+          running={selected}
+          runnings={runnings}
+          multi={multi}
+          onSelect={multi ? setSelectedId : undefined}
           activities={activities}
           serverEpoch={serverEpoch}
           today={today}
@@ -82,7 +102,7 @@ export function TodayBoard({
         </div>
       </div>
 
-      <AgendaPanel agenda={agenda} routines={routines} routineHistory={routineHistory} today={today} busy={running !== null} scope={scope} onScopeChange={setScope} />
+      <AgendaPanel agenda={agenda} routines={routines} routineHistory={routineHistory} today={today} busy={busy} scope={scope} onScopeChange={setScope} />
 
       <section className="panel" aria-label="Pekerjaan hari ini">
         <header>
@@ -106,9 +126,11 @@ export function TodayBoard({
             emptyTitle="Belum ada pekerjaan tercatat hari ini."
             emptyHint={scope === "mine" && entries.length > 0 ? "Pilih Seluruh tim untuk melihat pekerjaan anggota lain." : "Tekan Mulai pada panel jam, atau mulai dari rencana kerja."}
             requestEdit={requestEdit}
-            onFinish={() => setFinishRequest({ nonce: Date.now() })}
+            onFinish={(id) => { setSelectedId(id); setFinishRequest({ nonce: Date.now() }); }}
             allowContinue
-            busy={running !== null}
+            busy={busy}
+            selectedId={selected?.id ?? null}
+            onSelectRunning={multi ? setSelectedId : undefined}
           />
         </div>
       </section>

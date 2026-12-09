@@ -7,7 +7,7 @@ import { readAgenda } from "@/data/jadwal";
 import { readMaster } from "@/data/master";
 import { readRutinDone } from "@/data/rutin";
 import { readTodos } from "@/data/todos";
-import { isAdmin, isManager, visiblePeople } from "@/domain/access";
+import { canMultiTask, isAdmin, isManager, visiblePeople } from "@/domain/access";
 import { isOpen, monthlySeriesIds, ownedBy, routinePeriod, routinesFor } from "@/domain/jadwal";
 import { toEntryRow } from "@/domain/to-row";
 import type { EntryView } from "@/domain/types";
@@ -45,9 +45,14 @@ export default async function TodayPage() {
   const todayViews = views.filter((e) => e.date === today && names.has(e.name));
 
   // A task left running from an earlier day still blocks Mulai, so look at all of mine.
-  const running = views.find((e) => e.name === user.name && e.running) ?? null;
+  // Akun multi task bisa punya beberapa pekerjaan berjalan; yang lain paling banyak satu.
+  const multi = canMultiTask(user.name);
+  const runningAll = views
+    .filter((e) => e.name === user.name && e.running && e.startSecs !== null)
+    .sort((a, b) => (a.date === b.date ? a.startSecs! - b.startSecs! : a.date < b.date ? -1 : 1));
+  const running = runningAll[runningAll.length - 1] ?? null;
   const visibleToday = [...todayViews];
-  if (running && running.date !== today) visibleToday.push(running);
+  for (const r of runningAll) if (r.date !== today) visibleToday.push(r);
   visibleToday.sort(byStart);
 
   const me = master.people.find((p) => p.name === user.name);
@@ -88,6 +93,8 @@ export default async function TodayPage() {
       activity: t.activity,
       description: t.description,
       status: t.status,
+      // Pekerjaan yang sedang berjalan untuk rencana ini (kartu yang diklik memilih pekerjaan di panel atas).
+      entryId: t.status === "Berjalan" ? t.entryId : undefined,
       // Rencana yang pekerjaannya pernah diputuskan Tertunda ditandai menonjol sampai diselesaikan.
       tertunda: views.some(
         (e) => e.name === user.name && e.status === "Tertunda" && e.activity === t.activity && e.description === t.description,
@@ -172,19 +179,16 @@ export default async function TodayPage() {
         </div>
       </div>
       <TodayBoard
-        running={
-          running && running.startSecs !== null
-            ? {
-                id: running.id,
-                activity: running.activity,
-                description: running.description,
-                date: running.date,
-                startSecs: running.startSecs,
-                startedAt: running.startedAt,
-                progress: running.progress,
-              }
-            : null
-        }
+        runnings={runningAll.map((r) => ({
+          id: r.id,
+          activity: r.activity,
+          description: r.description,
+          date: r.date,
+          startSecs: r.startSecs!,
+          startedAt: r.startedAt,
+          progress: r.progress,
+        }))}
+        multi={multi}
         activities={master.activities.map((a) => ({ name: a.name, group: a.group, code: a.code }))}
         todos={myTodos}
         agenda={agenda}

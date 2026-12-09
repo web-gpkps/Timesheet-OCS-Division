@@ -35,6 +35,8 @@ export function EntriesTable({
   allowCreate = true,
   dimDone = false,
   onFinish,
+  selectedId = null,
+  onSelectRunning,
   allowContinue = false,
   busy = false,
 }: {
@@ -56,6 +58,10 @@ export function EntriesTable({
   dimDone?: boolean;
   /** Akhiri pekerjaan yang sedang berjalan (hanya milik sendiri, hari ini). */
   onFinish?: (id: string) => void;
+  /** Pekerjaan berjalan yang sedang tampil di panel atas (akun multi task). */
+  selectedId?: string | null;
+  /** Klik baris pekerjaan berjalan milik sendiri memilihnya untuk tampil di panel atas. */
+  onSelectRunning?: (id: string) => void;
   /** Tampilkan tombol Teruskan pada pekerjaan Tertunda milik sendiri (membuka timer baru untuk pekerjaan yang sama). */
   allowContinue?: boolean;
   /** Sudah ada pekerjaan berjalan, jadi Teruskan ditahan. */
@@ -84,6 +90,8 @@ export function EntriesTable({
   });
   const byId = (id: string | null) => rows.find((e) => e.id === id) ?? null;
   const canChange = (e: EntryRow) => canEditAll || e.name === viewerName;
+  // Baris pekerjaan berjalan milik sendiri bisa diklik untuk memilih tampilannya di panel atas.
+  const pickRow = (e: EntryRow) => !!onSelectRunning && e.running && e.name === viewerName;
   const tableName = showDate ? "Tabel riwayat pekerjaan" : "Tabel pekerjaan hari ini";
   // Nama aksesibel tombol/tautan: label yang terlihat di depan, lalu pekerjaan mana (sama untuk semua baris Riwayat).
   const rowContext = (e: EntryRow) =>
@@ -119,7 +127,35 @@ export function EntriesTable({
             </thead>
             <tbody>
               {rows.map((e) => (
-                <tr key={e.id} className={e.running ? "running" : dimDone && e.status === "Selesai" ? "done" : undefined}>
+                <tr
+                  key={e.id}
+                  className={
+                    [
+                      e.running ? "running" : dimDone && e.status === "Selesai" ? "done" : "",
+                      pickRow(e) ? "pick" : "",
+                      pickRow(e) && e.id === selectedId ? "sel" : "",
+                    ].filter(Boolean).join(" ") || undefined
+                  }
+                  {...(pickRow(e)
+                    ? {
+                        tabIndex: 0,
+                        title: "Tampilkan di panel Sedang dikerjakan",
+                        "aria-current": e.id === selectedId ? ("true" as const) : undefined,
+                        onClick: (ev: React.MouseEvent) => {
+                          if ((ev.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+                          onSelectRunning?.(e.id);
+                          scrollToTimerOnPhone();
+                        },
+                        onKeyDown: (ev: React.KeyboardEvent) => {
+                          if (ev.target === ev.currentTarget && (ev.key === "Enter" || ev.key === " ")) {
+                            ev.preventDefault();
+                            onSelectRunning?.(e.id);
+                            scrollToTimerOnPhone();
+                          }
+                        },
+                      }
+                    : {})}
+                >
                   {showDate && <td data-label="Tanggal">{formatDateShort(e.date)}</td>}
                   {showPerson && <td data-label="Nama">{e.name}</td>}
                   <td data-label="Jam" className="tnum">{entryTimeRange(e)}</td>

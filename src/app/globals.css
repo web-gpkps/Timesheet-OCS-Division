@@ -173,6 +173,26 @@ a { color: var(--green-ink); }
 .deck .plan .todo li.tertunda .txt span, .deck .plan .todo li.tertunda .txt .hint { color: #7a3a14; }
 .deck .plan .todo li.tertunda .btn:not(.go) { background: #fff; border-color: #c2693a; color: #7a2e0e; }
 .deck .plan .todo li.tertunda .btn:not(.go):hover { background: #ffd9bd; border-color: #a8480f; }
+/* Status "Berjalan" pada rencana Tertunda: putih panel hijau tidak terbaca di latar peach, jadi dibuat gelap. */
+.deck .plan .todo li.tertunda .mark.proses { color: #5a3b00; }
+/* Multi task: penanda jumlah, pilihan pekerjaan berjalan, dan kartu yang bisa diklik untuk tampil di panel atas. */
+.deck h2 .run-count { margin-left: 10px; font-size: 12.5px; font-weight: 700; background: rgba(255,255,255,.16); color: #fff; padding: 2px 9px; border-radius: 999px; vertical-align: middle; }
+.run-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+.run-tabs button { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid #7fcfae; background: transparent; color: #f1fbf6; cursor: pointer; }
+.run-tabs button:hover { background: rgba(255,255,255,.12); border-color: #fff; }
+.run-tabs button.on { background: #fff; border-color: #fff; color: var(--green-deep); }
+@media (pointer: coarse) { .run-tabs button { min-height: 36px; } }
+.todo .txt.pick { display: block; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.todo .txt.pick:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 4px; }
+.deck .plan .todo li.pick.sel { background: rgba(255,255,255,.09); border-radius: 6px; padding-left: 12px; padding-right: 12px; box-shadow: inset 4px 0 0 var(--lime); }
+.deck .plan .todo li.pick.sel .txt span { color: #f1fbf6; }
+.deck .plan .todo li.tertunda.pick.sel { background: #ffe3cc; box-shadow: inset 4px 0 0 #c2410c, 0 0 0 2px #fff; }
+.deck .plan .todo li.tertunda.pick.sel .txt span { color: #7a3a14; }
+table.t tr.pick { cursor: pointer; }
+table.t tr.pick:hover td { background: #ffefbd; }
+table.t tr.pick.sel td:first-child { box-shadow: inset 4px 0 0 var(--amber); }
+table.t tr.pick:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+@media (max-width: 640px) { table.t.cards tr.pick.sel { box-shadow: inset 4px 0 0 var(--amber); } table.t.cards tr.pick.sel td:first-child { box-shadow: none; } }
 .pulse { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--amber); margin-right: 8px; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }

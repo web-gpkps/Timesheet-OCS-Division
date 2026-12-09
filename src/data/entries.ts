@@ -2,8 +2,9 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 import { cache } from "react";
-import { canEditEntryOf, isAdmin } from "@/domain/access";
+import { canEditEntryOf, canMultiTask, isAdmin } from "@/domain/access";
 import { checkEntryTiming, findClash, findRunning, slotLabel } from "@/domain/entry-rules";
+import { creditOverlap } from "@/domain/overlap";
 import { checkEvidenceLink, linkCellError, splitLinks, viewOnlyLink } from "@/domain/evidence-file";
 import type {
   Activity,
@@ -157,11 +158,14 @@ export function toViews(
 ): EntryView[] {
   const byName = new Map(people.map((p) => [p.name, p]));
   const byActivity = new Map(activities.map((a) => [a.name, a]));
+  const credit = creditOverlap(entries);
   return entries.map((e) => {
     const activity = byActivity.get(e.activity);
     const group = activity?.group ?? "";
     return {
       ...e,
+      hours: credit.get(e.id) ?? e.hours,
+      realHours: e.hours,
       jabatan: byName.get(e.name)?.jabatan ?? "",
       code: activity?.code ?? "",
       group,
@@ -259,7 +263,9 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
   return serialized(async () => {
     const todos = input.todoId ? loadTodosEarly() : undefined; // sama tick dengan baca entri: satu batchGet
     const { rows, entries } = await loadRows();
-    const running = findRunning(entries, user.name);
+    // Akun multi task boleh menjalankan beberapa pekerjaan sekaligus; yang lain hanya satu.
+    const multi = canMultiTask(user.name);
+    const running = multi ? undefined : findRunning(entries, user.name);
     if (running) {
       return fail(
         `Masih ada pekerjaan berjalan: “${running.activity}”. Selesaikan dulu sebelum memulai yang baru.`,
@@ -269,7 +275,7 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
     if (row === null) return fail("Input Harian di Database penuh (3.000 baris). Hubungi admin.");
 
     const now = jakartaNow();
-    const clash = findClash(entries, { name: user.name, date: now.date, start: now.secs, end: null }, now);
+    const clash = multi ? undefined : findClash(entries, { name: user.name, date: now.date, start: now.secs, end: null }, now);
     if (clash) {
       return fail(`Waktu sekarang bertabrakan dengan “${clash.activity}” (${slotLabel(clash, now.date)}).`);
     }
@@ -359,14 +365,15 @@ export function createManualEntry(user: SessionUser, input: EntryInput): Promise
     const now = jakartaNow();
     const late = checkEntryTiming(input, now);
     if (late) return fail(late.message, late.field);
-    const clash = findClash(entries, { name: owner, date: input.date, start: input.start, end: input.end }, now);
+    const multi = canMultiTask(owner);
+    const clash = multi ? undefined : findClash(entries, { name: owner, date: input.date, start: input.start, end: input.end }, now);
     if (clash) {
       return fail(
         `Bertabrakan dengan “${clash.activity}” (${slotLabel(clash, input.date)}). Satu orang tidak bisa mengerjakan dua hal di jam yang sama.`,
         "start",
       );
     }
-    if (input.end === null && findRunning(entries, owner)) return fail("Sudah ada pekerjaan berjalan.", "status");
+    if (!multi && input.end === null && findRunning(entries, owner)) return fail("Sudah ada pekerjaan berjalan.", "status");
     const row = firstFreeRow(rows);
     if (row === null) return fail("Input Harian di Database penuh (3.000 baris). Hubungi admin.");
 
@@ -407,16 +414,15 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
     const now = jakartaNow();
     const late = checkEntryTiming(input, now);
     if (late) return fail(late.message, late.field);
-    const clash = findClash(
-      entries,
-      { id: entry.id, name: entry.name, date: input.date, start: input.start, end: input.end },
-      now,
-    );
+    const multi = canMultiTask(entry.name);
+    const clash = multi
+      ? undefined
+      : findClash(entries, { id: entry.id, name: entry.name, date: input.date, start: input.start, end: input.end }, now);
     if (clash) {
       return fail(`Bertabrakan dengan “${clash.activity}” (${slotLabel(clash, input.date)}).`, "start");
     }
-    // Reopening or keeping a task as Proses must not leave the owner with two running at once.
-    if (input.end === null && findRunning(entries, entry.name, entry.id)) {
+    // Reopening or keeping a task as Proses must not leave the owner with two running at once (kecuali akun multi task).
+    if (!multi && input.end === null && findRunning(entries, entry.name, entry.id)) {
       return fail("Sudah ada pekerjaan berjalan.", "status");
     }
     const before = `${entry.date} ${entry.startSecs === null ? "?" : clockLabel(entry.startSecs)}–${entry.endSecs === null ? "…" : clockLabel(entry.endSecs)} ${entry.status} “${entry.activity}” “${entry.description}”`;

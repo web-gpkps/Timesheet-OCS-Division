@@ -10,7 +10,7 @@ export function toEntryRow(e: EntryView) {
     description: e.description,
     startSecs: e.startSecs,
     endSecs: e.endSecs,
-    hours: e.hours,
+    hours: e.realHours === undefined ? e.hours : e.realHours,
     status: e.status,
     links: e.links,
     note: e.note,
