@@ -150,6 +150,16 @@ a { color: var(--green-ink); }
 /* rencana kerja di dalam panel hijau */
 .deck .plan { margin-top: 22px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.28); }
 .deck.plan-only .plan { margin-top: 0; padding-top: 0; border-top: 0; }
+/* Rencana menumpuk: judul tetap, daftarnya digulir bila lebih tinggi dari batas (tampilan tidak berubah selama rencananya sedikit). */
+.deck .plan-list { max-height: 340px; overflow-y: auto; overscroll-behavior: contain; margin-right: -8px; padding-right: 8px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.4) transparent; }
+/* Layar lebar: panel hijau setinggi kolom kanan (garis waktu + Ringkasan), tidak memanjang; daftar rencana mengisi sisanya dan digulir. */
+@media (min-width: 961px) {
+  .cols.today-cols { align-items: stretch; }
+  .cols.today-cols > .deck { contain: size; display: flex; flex-direction: column; min-height: 640px; overflow-y: auto; }
+  .cols.today-cols > .deck > .plan { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; margin-top: 18px; }
+  .cols.today-cols > .deck .plan-list { flex: 1 1 auto; min-height: 0; max-height: none; }
+}
+
 .deck .plan-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px; }
 .deck .plan-head h3 { margin: 0; font-size: 17px; color: #c9eddd; }
 .deck .plan .todo li { border-bottom-color: rgba(255,255,255,.18); padding: 10px 0; }
@@ -427,6 +437,11 @@ table.t tr:hover .edit-mini, table.t tr:focus-within .edit-mini, table.t .edit-m
 
 /* ── Dialog ──────────────────────────────────────────────────────────── */
 dialog.dlg { border: 0; border-radius: var(--r); padding: 0; width: min(560px, calc(100vw - 24px)); background: var(--paper); color: var(--tarmac); box-shadow: 0 24px 60px rgba(8, 50, 38, .35); }
+/* Dialog selalu melayang di tengah jendela dan tidak lebih tinggi dari layar: judul dan tombol tetap, isinya yang digulir. */
+dialog.dlg[open] { position: fixed; inset: 0; margin: auto; display: flex; flex-direction: column; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: hidden; }
+dialog.dlg[open] > .inner { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+dialog.dlg[open] header, dialog.dlg[open] footer { flex: none; }
+dialog.dlg[open] .body { flex: 1 1 auto; min-height: 0; }
 dialog.dlg::backdrop { background: rgba(8, 40, 30, .55); }
 dialog.dlg > form, dialog.dlg > .inner { padding: 0; margin: 0; }
 .dlg header { padding: 16px 20px 12px; border-bottom: 1px solid var(--line-soft); }
@@ -673,6 +688,8 @@ html[data-present] .page { zoom: 1.25; max-width: 1500px; }
 html[data-present] .page-head h1 { font-size: clamp(34px, 4vw, 52px); }
 html[data-present] .kpi .n { font-size: 56px; }
 html[data-present] .gtrack { height: 26px; }
+/* Jendela melayang (dialog) tidak ikut diperbesar oleh zoom Mode presentasi: zoom bersarang dikalikan, jadi 0.8 x 1.25 = ukuran normal; tanpa ini ukurannya melebihi layar dan terpotong. */
+html[data-present] dialog.dlg { zoom: .8; }
 
 /* Tabel kelompok: satu baris per kelompok/kegiatan, rapat; hanya uraian pekerjaan yang boleh turun baris */
 table.groups th { padding: 8px 10px; }

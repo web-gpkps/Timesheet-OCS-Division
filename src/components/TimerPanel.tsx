@@ -10,7 +10,7 @@ import { Dialog, Field } from "./Dialog";
 import { ElapsedClock, WallClock, elapsedMs, useServerClock } from "./Elapsed";
 import { EditTextDialog } from "./EntryDialogs";
 import { ProgressLog } from "./ProgressLog";
-import { AddTodoDialog, TodoList, type TodoItem } from "./TodoPanel";
+import { AddTodoDialog, TodoList, waitingTodos, type TodoItem } from "./TodoPanel";
 import { useRunner } from "./use-runner";
 
 export interface RunningInfo {
@@ -138,12 +138,12 @@ export function TimerPanel({
   const plan = (
     <div className="plan">
       {planHead}
-      {planList}
+      <div className="plan-list">{planList}</div>
     </div>
   );
   const addDialog = <AddTodoDialog open={addOpen} onClose={() => setAddOpen(false)} activities={activities} today={today} />;
 
-  const startDeck = (parallel: boolean) => (
+  const startDeck = (parallel: boolean, withPlan = true) => (
     <section className={parallel ? "deck start-more" : "deck"} aria-label={parallel ? "Mulai pekerjaan lain" : "Mulai pekerjaan"}>
       <h2>{parallel ? "Mulai pekerjaan lain" : "Mulai pekerjaan"}</h2>
       {!parallel && <WallClock serverEpoch={serverEpoch} />}
@@ -180,7 +180,7 @@ export function TimerPanel({
       >
         {start.pending ? "Memulai…" : "Mulai"}
       </button>
-      {plan}
+      {withPlan && plan}
     </section>
   );
 
@@ -326,6 +326,19 @@ export function TimerPanel({
             bisa ditambahkan dari daftar pekerjaan.
           </p>
         </Dialog>
+      </>
+    );
+  }
+
+  // Akun multi task yang sudah punya rencana: Mulai pekerjaan di kiri, Rencana Kerja di kanan (mendatar).
+  if (multi && waitingTodos(todos).length > 0) {
+    return (
+      <>
+        <div className="deck-board">
+          {startDeck(false, false)}
+          {planDeck}
+        </div>
+        {addDialog}
       </>
     );
   }

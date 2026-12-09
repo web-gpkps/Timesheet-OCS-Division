@@ -11,7 +11,7 @@ import { MobileCollapse } from "./MobileCollapse";
 import { ScopeToggle, type Scope } from "./ScopeToggle";
 import { Ribbon, type RibbonLane } from "./Ribbon";
 import { TimerPanel, type RunningInfo } from "./TimerPanel";
-import type { TodoItem } from "./TodoPanel";
+import { waitingTodos, type TodoItem } from "./TodoPanel";
 
 /** The working surface of "Hari ini": clock, day ribbon, plan, and the day's entries. */
 export function TodayBoard({
@@ -101,9 +101,9 @@ export function TodayBoard({
     <div className="stack">
       <DayWatch serverEpoch={serverEpoch} today={today} />
       {/* Di HP garis waktu disembunyikan dulu (tombol Lihat); di layar lebar selalu tampil. */}
-      {multi && runnings.length > 0 ? (
+      {multi && (runnings.length > 0 || waitingTodos(todos).length > 0) ? (
         <>
-          {/* Akun multi task yang sedang bekerja: Sedang dikerjakan di kiri, Mulai pekerjaan lain bersama rencana di kanan; garis waktu di kiri bawahnya, Ringkasan Anda di kanannya. */}
+          {/* Akun multi task yang sedang bekerja atau sudah punya rencana: panel hijau mendatar (Sedang dikerjakan / Mulai di kiri, rencana di kanan); garis waktu di kiri bawahnya, Ringkasan Anda di kanannya. */}
           {timer}
           <div className="cols even eq">
             {timeline}
