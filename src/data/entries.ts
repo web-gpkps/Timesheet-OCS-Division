@@ -271,6 +271,13 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
         `Masih ada pekerjaan berjalan: “${running.activity}”. Selesaikan dulu sebelum memulai yang baru.`,
       );
     }
+    // Pekerjaan yang sama (kegiatan dan uraian sama) tidak boleh berjalan dua kali: mencegah data ganda dan status yang tidak sinkron
+    // (satu selesai, salinannya masih berjalan) saat Mulai atau Lanjutkan task ditekan berulang.
+    const twin = entries.find(
+      (e) => e.name === user.name && e.startSecs !== null && e.endSecs === null && e.activity === input.activity && e.description === input.description,
+    );
+    if (twin) return fail("Pekerjaan ini sudah berjalan. Pilih di panel Sedang dikerjakan, atau akhiri dulu sebelum memulainya lagi.");
+
     const row = firstFreeRow(rows);
     if (row === null) return fail("Input Harian di Database penuh (3.000 baris). Hubungi admin.");
 
