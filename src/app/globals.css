@@ -164,6 +164,9 @@ a { color: var(--green-ink); }
 .deck .plan .btn.go { background: #d92d20; border-color: #d92d20; color: #fff; }
 .deck .plan .btn.go:hover { background: #b42318; border-color: #b42318; }
 .deck .plan .mark { color: #fff; }
+.deck .plan .upcoming h3 { color: #c9eddd; }
+/* Rencana Selesai tetap dicoret tetapi tidak sepudar di panel hijau (kontras tetap terbaca). */
+.deck .plan .todo li.done .txt { opacity: .95; }
 /* Rencana Tertunda memakai latar oranye muda (terang) di dalam panel hijau gelap: teks dan tombol harus gelap, bukan putih. */
 .deck .plan .todo li.tertunda { padding: 10px 12px; border-radius: 6px; border-bottom-color: transparent; }
 .deck .plan .todo li.tertunda .txt b { color: #4a1d05; }
@@ -230,9 +233,9 @@ a { color: var(--green-ink); }
 .mark.proses { color: #7a5700; }
 .mark.tertunda { color: var(--red); }
 /* Tertunda harus langsung terlihat, selevel Overdue: pil oranye tua berhuruf kapital di semua daftar. */
-.mark.tertunda { background: #d9480f; color: #fff; font-weight: 700; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; }
+.mark.tertunda { background: #c2410c; color: #fff; font-weight: 700; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; }
 .mark.tertunda::before { display: none; }
-.todo li.tertunda, .todo.agenda li.ditunda { background: #ffe3cc; box-shadow: inset 4px 0 0 #d9480f; }
+.todo li.tertunda, .todo.agenda li.ditunda { background: #ffe3cc; box-shadow: inset 4px 0 0 #c2410c; }
 .mark.proses::before { background: var(--amber); }
 
 /* ── Tables ──────────────────────────────────────────────────────────── */
