@@ -175,6 +175,7 @@ export function EntriesTable({
                       )}
                     </div>
                     <ProgressMini items={e.progress} />
+                    {e.continuedNote && <div className="sub">{e.continuedNote}</div>}
                     {e.note && <div className="sub">Catatan: {e.note}</div>}
                     {e.source === "koreksi" && (
                       <div className="sub" title={e.updatedAt}>Dikoreksi: {e.correctionReason}</div>
@@ -260,6 +261,8 @@ export function EntriesTable({
         today={today}
         peopleChoices={canEditAll ? editableNames : []}
         defaultName={viewerName}
+        canContinue={(() => { const e = byId(editingId); return !!e && !!allowContinue && e.status === "Selesai" && e.name === viewerName && e.endSecs !== null; })()}
+        continueBlocked={!!busy}
       />
       <ProgressDialog
         entry={byId(progressId)}

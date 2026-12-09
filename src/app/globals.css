@@ -108,6 +108,8 @@ a { color: var(--green-ink); }
 .cols { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
 .cols.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 @media (max-width: 960px) { .cols, .cols.even { grid-template-columns: minmax(0, 1fr); } }
+/* Garis waktu dan Ringkasan Anda berdampingan: tepi bawah keduanya sejajar. */
+.cols.even.eq { align-items: stretch; }
 
 /* ── Panels ──────────────────────────────────────────────────────────── */
 .panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); }
@@ -147,6 +149,7 @@ a { color: var(--green-ink); }
 .combo-list .combo-add.on { background: #d6eee2; }
 /* rencana kerja di dalam panel hijau */
 .deck .plan { margin-top: 22px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.28); }
+.deck.plan-only .plan { margin-top: 0; padding-top: 0; border-top: 0; }
 .deck .plan-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px; }
 .deck .plan-head h3 { margin: 0; font-size: 17px; color: #c9eddd; }
 .deck .plan .todo li { border-bottom-color: rgba(255,255,255,.18); padding: 10px 0; }
@@ -180,8 +183,8 @@ a { color: var(--green-ink); }
 .deck .plan .todo li.tertunda .mark.proses { color: #5a3b00; }
 /* Multi task: penanda jumlah, pilihan pekerjaan berjalan, dan kartu yang bisa diklik untuk tampil di panel atas. */
 .deck h2 .run-count { margin-left: 10px; font-size: 12.5px; font-weight: 700; background: rgba(255,255,255,.16); color: #fff; padding: 2px 9px; border-radius: 999px; vertical-align: middle; }
-.run-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
-.run-tabs button { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid #7fcfae; background: transparent; color: #f1fbf6; cursor: pointer; }
+.run-tabs { display: flex; flex-wrap: nowrap; gap: 6px; margin: 10px 0 2px; padding-bottom: 6px; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.4) transparent; }
+.run-tabs button { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid #7fcfae; background: transparent; color: #f1fbf6; cursor: pointer; }
 .run-tabs button:hover { background: rgba(255,255,255,.12); border-color: #fff; }
 .run-tabs button.on { background: #fff; border-color: #fff; color: var(--green-deep); }
 @media (pointer: coarse) { .run-tabs button { min-height: 36px; } }
@@ -189,7 +192,19 @@ a { color: var(--green-ink); }
 .todo .txt.pick:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 4px; }
 .deck .plan .todo li.pick.sel { background: rgba(255,255,255,.09); border-radius: 6px; padding-left: 12px; padding-right: 12px; box-shadow: inset 4px 0 0 var(--lime); }
 .deck .plan .todo li.pick.sel .txt span { color: #f1fbf6; }
-.deck .plan .todo li.tertunda.pick.sel { background: #ffe3cc; box-shadow: inset 4px 0 0 #c2410c, 0 0 0 2px #fff; }
+/* Kartu rencana yang sedang tampil di panel Sedang dikerjakan: bingkai putus-putus menyala yang berjalan (hanya CSS di browser, tanpa permintaan ke server). */
+.deck .plan .todo li.pick.sel { position: relative; box-shadow: 0 0 14px rgba(190,242,100,.28); }
+.deck .plan .todo li.pick.sel::after { content: ""; position: absolute; inset: 0; border-radius: 6px; pointer-events: none; --dash: var(--lime); background: linear-gradient(90deg, var(--dash) 50%, transparent 50%) 0 0 / 12px 2px repeat-x, linear-gradient(90deg, var(--dash) 50%, transparent 50%) 0 100% / 12px 2px repeat-x, linear-gradient(0deg, var(--dash) 50%, transparent 50%) 0 0 / 2px 12px repeat-y, linear-gradient(0deg, var(--dash) 50%, transparent 50%) 100% 0 / 2px 12px repeat-y; animation: dash-run .9s linear infinite; }
+@keyframes dash-run { to { background-position: 12px 0, -12px 100%, 0 12px, 100% -12px; } }
+/* Garis penghubung kartu rencana terpilih ke panel Sedang dikerjakan. */
+.deck-board { position: relative; }
+.sel-link { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; overflow: visible; }
+.sel-link path.run { fill: none; stroke: var(--lime); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 8 6; filter: drop-shadow(0 0 4px rgba(190,242,100,.75)); animation: link-run .8s linear infinite; }
+@keyframes link-run { to { stroke-dashoffset: -14; } }
+@media (prefers-reduced-motion: reduce) { .sel-link path.run { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .deck .plan .todo li.pick.sel::after { animation: none; } }
+.deck .plan .todo li.tertunda.pick.sel { background: #ffe3cc; box-shadow: 0 0 14px rgba(255,255,255,.35); }
+.deck .plan .todo li.tertunda.pick.sel::after { --dash: #c2410c; }
 .deck .plan .todo li.tertunda.pick.sel .txt span { color: #7a3a14; }
 table.t tr.pick { cursor: pointer; }
 table.t tr.pick:hover td { background: #ffefbd; }
@@ -384,6 +399,10 @@ table.t tr.done .sub { color: #7a817c; }
 table.t .row-acts .btn:not(.stop):not(.mulai) { opacity: .42; transition: opacity .15s; }
 table.t tr:hover .row-acts .btn, table.t tr:focus-within .row-acts .btn { opacity: 1; }
 @media (hover: none) { table.t .row-acts .btn:not(.stop):not(.mulai) { opacity: .65; } }
+/* Tombol Edit judul/keterangan di tabel pekerjaan: samar seperti tombol aksi baris, jelas saat baris disorot atau difokus. */
+table.t .edit-mini { opacity: .4; transition: opacity .15s; }
+table.t tr:hover .edit-mini, table.t tr:focus-within .edit-mini, table.t .edit-mini:focus-visible { opacity: 1; }
+@media (hover: none) { table.t .edit-mini { opacity: .65; } }
 /* Tombol pembatalan (Urungkan/Kembalikan pada yang sudah selesai): samar sampai baris disorot, agar tidak terpencet tanpa sengaja. */
 .todo.agenda .btn.quiet { background: transparent; border-color: transparent; color: #7b807c; font-weight: 500; opacity: .4; transition: opacity .15s; }
 .todo.agenda li:hover .btn.quiet, .todo.agenda li:focus-within .btn.quiet, .todo.agenda .btn.quiet:focus-visible { opacity: 1; border-color: var(--line); }
@@ -904,6 +923,22 @@ html[data-present] .tabbar, html[data-present] .install-sheet, html[data-present
   .tl-panel > header .note { order: 3; flex-basis: 100%; }
   .tl-collapsed > header { border-bottom: 0; }
   .tl-collapsed > header .note, .tl-collapsed .tl-body { display: none; }
+}
+/* Akun multi task: Sedang dikerjakan dan Rencana Kerja satu papan hijau dengan garis pembatas di tengah; judul rencana tetap, daftarnya digulir. */
+.deck-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: linear-gradient(150deg, var(--green-deep) 0%, #08704c 60%, #0a7852 100%); border-radius: var(--r); overflow: hidden; }
+.deck-board .deck { background: none; border-radius: 0; }
+.deck-board .deck.plan-only { border-left: 1px solid rgba(255,255,255,.4); }
+.deck.plan-only .plan-head { margin-bottom: 0; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,.4); }
+.deck.plan-only .plan-scroll { padding-top: 4px !important; }
+.deck.plan-only .todo .txt b { font-size: 14px; font-weight: 700; line-height: 1.35; }
+.deck.plan-only .todo .txt span { font-size: 12px; }
+.deck.plan-only .todo .btn.small { min-width: 60px; justify-content: center; }
+@media (max-width: 960px) { .deck-board { grid-template-columns: minmax(0, 1fr); } .deck-board .deck.plan-only { border-left: 0; border-top: 1px solid rgba(255,255,255,.4); } }
+/* Layar lebar: tinggi rencana mengikuti Sedang dikerjakan (tepi bawah sejajar); daftar rencananya digulir. */
+@media (min-width: 961px) {
+  .deck-board { min-height: 440px; }
+  .deck-board > .deck.plan-only { contain: size; display: flex; flex-direction: column; min-height: 0; }
+  .deck.plan-only .plan-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-right: -8px; padding-right: 8px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.4) transparent; }
 }
 /* Halaman tanpa bilah bawah (login): lembar pasang turun ke tepi layar. */
 body:not(:has(.tabbar)) .install-sheet, body:not(:has(.tabbar)) .install-pill { bottom: calc(16px + env(safe-area-inset-bottom)); }

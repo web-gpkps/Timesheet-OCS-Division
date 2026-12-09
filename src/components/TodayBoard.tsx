@@ -72,35 +72,53 @@ export function TodayBoard({
   // Satu pekerjaan berjalan menahan Mulai kecuali akun multi task.
   const busy = runnings.length > 0 && !multi;
 
+  const timer = (
+    <TimerPanel
+      running={selected}
+      runnings={runnings}
+      multi={multi}
+      onSelect={multi ? setSelectedId : undefined}
+      activities={activities}
+      serverEpoch={serverEpoch}
+      today={today}
+      todos={todos}
+      onCorrect={(id) => setRequestEdit({ id, nonce: Date.now() })}
+      finishRequest={finishRequest}
+    />
+  );
+  const timeline = (
+    <MobileCollapse
+      title="Garis waktu hari ini"
+      note={showPerson ? "Seluruh tim yang bisa Anda lihat" : "Pekerjaan Anda"}
+      label="Garis waktu"
+      id="tl-body"
+    >
+      <Ribbon lanes={lanes} serverEpoch={serverEpoch} isToday viewerName={viewerName} />
+    </MobileCollapse>
+  );
+
   return (
     <div className="stack">
       <DayWatch serverEpoch={serverEpoch} today={today} />
-      <div className="cols today-cols">
-        <TimerPanel
-          running={selected}
-          runnings={runnings}
-          multi={multi}
-          onSelect={multi ? setSelectedId : undefined}
-          activities={activities}
-          serverEpoch={serverEpoch}
-          today={today}
-          todos={todos}
-          onCorrect={(id) => setRequestEdit({ id, nonce: Date.now() })}
-          finishRequest={finishRequest}
-        />
-        <div className="stack">
-          {/* Di HP garis waktu disembunyikan dulu (tombol Lihat); di layar lebar selalu tampil. */}
-          <MobileCollapse
-            title="Garis waktu hari ini"
-            note={showPerson ? "Seluruh tim yang bisa Anda lihat" : "Pekerjaan Anda"}
-            label="Garis waktu"
-            id="tl-body"
-          >
-            <Ribbon lanes={lanes} serverEpoch={serverEpoch} isToday viewerName={viewerName} />
-          </MobileCollapse>
-          {summary}
+      {/* Di HP garis waktu disembunyikan dulu (tombol Lihat); di layar lebar selalu tampil. */}
+      {multi && runnings.length > 0 ? (
+        <>
+          {/* Akun multi task yang sedang bekerja: Sedang dikerjakan di kiri, Mulai pekerjaan lain bersama rencana di kanan; garis waktu di kiri bawahnya, Ringkasan Anda di kanannya. */}
+          {timer}
+          <div className="cols even eq">
+            {timeline}
+            {summary}
+          </div>
+        </>
+      ) : (
+        <div className="cols today-cols">
+          {timer}
+          <div className="stack">
+            {timeline}
+            {summary}
+          </div>
         </div>
-      </div>
+      )}
 
       <AgendaPanel agenda={agenda} routines={routines} routineHistory={routineHistory} today={today} busy={busy} scope={scope} onScopeChange={setScope} />
 

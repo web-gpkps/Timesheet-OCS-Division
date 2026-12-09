@@ -12,7 +12,7 @@ import { isOpen, monthlySeriesIds, ownedBy, routinePeriod, routinesFor } from "@
 import { toEntryRow } from "@/domain/to-row";
 import type { EntryView } from "@/domain/types";
 import { requireUser } from "@/lib/auth";
-import { formatDateLong, jakartaNow } from "@/lib/time";
+import { formatClock, formatDateLong, formatHours, jakartaNow } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 // `template` di layout tidak berlaku untuk halaman di segmen yang sama dengan layout itu.
@@ -55,6 +55,31 @@ export default async function TodayPage() {
   for (const r of runningAll) if (r.date !== today) visibleToday.push(r);
   visibleToday.sort(byStart);
 
+  // Pekerjaan Tertunda yang sudah diteruskan tidak ditampilkan lagi sebagai baris sendiri: lanjutannya (berjalan atau selesai)
+  // membawa riwayatnya, jadi satu pekerjaan satu baris. Jam keduanya tetap terhitung di laporan.
+  const continuedNotes = new Map<string, string[]>();
+  const hiddenIds = new Set<string>();
+  for (const t of visibleToday) {
+    if (t.status !== "Tertunda" || t.startSecs === null || t.endSecs === null) continue;
+    const next = visibleToday
+      .filter(
+        (c) =>
+          c.id !== t.id && c.name === t.name && c.date === t.date && c.activity === t.activity &&
+          c.description === t.description && c.startSecs !== null && c.startSecs >= t.endSecs!,
+      )
+      .sort((a, b) => a.startSecs! - b.startSecs!)[0];
+    if (!next) continue;
+    hiddenIds.add(t.id);
+    const label = `${formatClock(t.startSecs)}–${formatClock(t.endSecs)}${t.hours !== null ? `, ${formatHours(t.realHours ?? t.hours)}` : ""}`;
+    continuedNotes.set(next.id, [...(continuedNotes.get(next.id) ?? []), label]);
+  }
+  const todayRows = visibleToday
+    .filter((e) => !hiddenIds.has(e.id))
+    .map((e) => {
+      const notes = continuedNotes.get(e.id);
+      return notes ? { ...toEntryRow(e), continuedNote: `Dilanjutkan dari Tertunda (${notes.join("; ")})` } : toEntryRow(e);
+    });
+
   const me = master.people.find((p) => p.name === user.name);
   const target = me?.hoursPerDay ?? 6;
   const late = now.secs >= 17 * 3600;
@@ -96,7 +121,8 @@ export default async function TodayPage() {
       // Pekerjaan yang sedang berjalan untuk rencana ini (kartu yang diklik memilih pekerjaan di panel atas).
       entryId: t.status === "Berjalan" ? t.entryId : undefined,
       // Rencana yang pekerjaannya pernah diputuskan Tertunda ditandai menonjol sampai diselesaikan.
-      tertunda: views.some(
+      // Begitu rencananya dilanjutkan (status Berjalan), tanda Tertunda hilang dan cukup tampil Berjalan.
+      tertunda: t.status !== "Berjalan" && views.some(
         (e) => e.name === user.name && e.status === "Tertunda" && e.activity === t.activity && e.description === t.description,
       ),
     }));
@@ -195,7 +221,7 @@ export default async function TodayPage() {
         routines={routines}
         routineHistory={routineHistory}
         lanes={lanes}
-        entries={visibleToday.map(toEntryRow)}
+        entries={todayRows}
         summary={summary}
         today={today}
         serverEpoch={now.epoch}

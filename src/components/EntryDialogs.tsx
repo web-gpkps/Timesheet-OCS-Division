@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   addEvidenceLinkAction,
+  continueEntryAction,
   addProgressLinkAction,
   attachProgressEvidenceAction,
   deleteEntryAction,
@@ -13,6 +14,7 @@ import {
 import type { ProgressUpdate } from "@/domain/progress";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
+import { scrollToTimerOnPhone } from "@/lib/scroll-timer";
 import { formatClock, formatDateShort } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
 import { Dialog, Field } from "./Dialog";
@@ -39,6 +41,8 @@ export interface EntryRow {
   correctionReason: string;
   updatedAt: string;
   progress: readonly ProgressUpdate[];
+  /** Pekerjaan ini melanjutkan pekerjaan Tertunda yang barisnya disembunyikan di daftar hari ini (agar tidak ganda). */
+  continuedNote?: string;
 }
 
 /** "08:30–09:00", or "08:30–berjalan" while the entry is still open. */
@@ -79,6 +83,8 @@ export function EntryEditor({
   today,
   peopleChoices,
   defaultName,
+  canContinue = false,
+  continueBlocked = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -88,8 +94,13 @@ export function EntryEditor({
   /** Managers may record work for someone else. Empty for everybody else. */
   peopleChoices: readonly string[];
   defaultName: string;
+  /** Pekerjaan Selesai milik sendiri: tampilkan pilihan Lanjutkan task (membuka timer baru untuk pekerjaan yang sama). */
+  canContinue?: boolean;
+  /** Sudah ada pekerjaan berjalan (akun satu tugas), jadi Lanjutkan task ditahan. */
+  continueBlocked?: boolean;
 }) {
   const { pending, errors, run, clear } = useRunner();
+  const cont = useRunner();
   const [date, setDate] = useState(today);
   const [name, setName] = useState(defaultName);
   const [activity, setActivity] = useState("");
@@ -110,6 +121,7 @@ export function EntryEditor({
     if (!open) return;
     setTitle("");
     clear();
+    cont.clear();
     setDate(entry?.date ?? today);
     setName(entry?.name ?? defaultName);
     setActivity(entry?.activity ?? "");
@@ -171,6 +183,23 @@ export function EntryEditor({
       }
       footer={
         <>
+          {entry && canContinue && (
+            <button
+              className="btn go mulai"
+              style={{ marginRight: "auto" }}
+              disabled={pending || cont.pending || continueBlocked}
+              title={continueBlocked ? "Selesaikan pekerjaan yang sedang berjalan dulu" : "Buka timer baru untuk melanjutkan pekerjaan ini"}
+              onClick={() =>
+                cont.run(
+                  () => continueEntryAction(entry.id),
+                  () => { onClose(); scrollToTimerOnPhone(); },
+                  { success: "Pekerjaan dilanjutkan, timer berjalan." },
+                )
+              }
+            >
+              {cont.pending ? "Membuka timer…" : "Lanjutkan task"}
+            </button>
+          )}
           <button className="btn" onClick={onClose} disabled={pending}>Batal</button>
           <button className="btn go" onClick={submit} disabled={pending}>
             {pending ? "Menyimpan…" : entry ? "Simpan koreksi" : "Simpan pekerjaan"}
@@ -237,6 +266,12 @@ export function EntryEditor({
           <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {errors.form && <p className="err" role="alert" data-form-error>{errors.form}</p>}
+        {entry && canContinue && (
+          <p className="note" style={{ marginTop: 10 }}>
+            Lanjutkan task membuka timer baru untuk pekerjaan ini (kegiatan dan uraian sama). Isian koreksi di atas tidak ikut disimpan.
+          </p>
+        )}
+        {cont.errors.form && <p className="err" role="alert">{cont.errors.form}</p>}
       </div>
     </Dialog>
   );

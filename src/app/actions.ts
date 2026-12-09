@@ -134,7 +134,7 @@ export async function finishAction(id: string, raw: unknown): Promise<ActionResu
 }
 
 /**
- * "Teruskan" pada pekerjaan Tertunda milik sendiri: membuka timer baru dengan kegiatan dan uraian yang sama. Bila ada rencana
+ * "Teruskan" pada pekerjaan Tertunda atau "Lanjutkan task" (di dialog Koreksi) pada pekerjaan Selesai milik sendiri: membuka timer baru dengan kegiatan dan uraian yang sama. Bila ada rencana
  * (To Do) terbuka yang sama, rencana itu dipakai (ditandai Berjalan, lalu Selesai saat pekerjaan selesai) supaya tidak tersisa
  * ganda. Agenda dan rutin asalnya ikut selesai otomatis lewat pencocokan uraian saat timer diakhiri Selesai.
  */
@@ -146,7 +146,7 @@ export async function continueEntryAction(id: string): Promise<ActionResult> {
     const entry = entries.find((e) => e.id === id);
     if (!entry) return failure("Pekerjaan tidak ditemukan.");
     if (entry.name !== user.name) return failure("Hanya pemilik pekerjaan yang bisa meneruskannya.");
-    if (entry.status !== "Tertunda" || entry.endSecs === null) return failure("Hanya pekerjaan Tertunda yang bisa diteruskan.");
+    if ((entry.status !== "Tertunda" && entry.status !== "Selesai") || entry.endSecs === null) return failure("Hanya pekerjaan Selesai atau Tertunda yang bisa dilanjutkan.");
     const plan = todos.find(
       (t) =>
         t.name === user.name &&

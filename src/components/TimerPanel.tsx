@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { SelectionLink } from "./SelectionLink";
 import { finishAction, startAction } from "@/app/actions";
 import { durationHours, formatClock, formatElapsed, formatHours, jakartaNow } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
@@ -59,6 +60,16 @@ export function TimerPanel({
   const serverNow = useServerClock(serverEpoch);
   const start = useRunner();
   const finish = useRunner();
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  // Pilihan pekerjaan digulir ke kanan-kiri; yang terpilih selalu dibawa ke tampilan.
+  const shownId = running?.id;
+  useEffect(() => {
+    const bar = tabsRef.current;
+    const on = bar?.querySelector<HTMLElement>("button.on");
+    if (!bar || !on) return;
+    bar.scrollTo({ left: on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
+  }, [shownId]);
   const [activity, setActivity] = useState("");
   const [description, setDescription] = useState("");
   // Rencana yang dipilih dari menu Kegiatan; ikut terkirim agar rencana itu ditandai Berjalan.
@@ -106,22 +117,28 @@ export function TimerPanel({
       },
     );
 
+  const planHead = (
+    <div className="plan-head">
+      <h3>Rencana Kerja Diluar Agenda</h3>
+      <button className="btn small" onClick={() => setAddOpen(true)}>
+        Tambah rencana
+      </button>
+    </div>
+  );
+  const planList = (
+    <TodoList
+      todos={todos}
+      today={today}
+      busy={running !== null && !multi}
+      runningIds={runnings.map((r) => r.id)}
+      selectedId={running?.id ?? null}
+      onSelect={onSelect}
+    />
+  );
   const plan = (
     <div className="plan">
-      <div className="plan-head">
-        <h3>Rencana Kerja Diluar Agenda</h3>
-        <button className="btn small" onClick={() => setAddOpen(true)}>
-          Tambah rencana
-        </button>
-      </div>
-      <TodoList
-        todos={todos}
-        today={today}
-        busy={running !== null && !multi}
-        runningIds={runnings.map((r) => r.id)}
-        selectedId={running?.id ?? null}
-        onSelect={onSelect}
-      />
+      {planHead}
+      {planList}
     </div>
   );
   const addDialog = <AddTodoDialog open={addOpen} onClose={() => setAddOpen(false)} activities={activities} today={today} />;
@@ -131,7 +148,7 @@ export function TimerPanel({
       <h2>{parallel ? "Mulai pekerjaan lain" : "Mulai pekerjaan"}</h2>
       {!parallel && <WallClock serverEpoch={serverEpoch} />}
       <p className="sub" style={{ marginBottom: 16 }}>
-        {parallel ? "Berjalan bersamaan dengan pekerjaan di atas. Jam mulai dicatat otomatis." : "Jam mulai dicatat otomatis saat Anda menekan tombol."}
+        {parallel ? "Berjalan bersamaan dengan pekerjaan yang sedang dikerjakan. Jam mulai dicatat otomatis." : "Jam mulai dicatat otomatis saat Anda menekan tombol."}
       </p>
       <Field label="Kegiatan" error={start.errors.activity}>
         <ActivitySelect
@@ -167,6 +184,14 @@ export function TimerPanel({
     </section>
   );
 
+  // Akun multi task yang sedang bekerja: tanpa form Mulai; pekerjaan baru dimulai dari kartu rencana ini.
+  const planDeck = (
+    <section className="deck plan-only" aria-label="Rencana kerja">
+      {planHead}
+      <div className="plan plan-scroll">{planList}</div>
+    </section>
+  );
+
   if (running) {
     const stale = running.date !== today;
 
@@ -178,7 +203,7 @@ export function TimerPanel({
           {runnings.length > 1 && <span className="run-count">{runnings.length} berjalan</span>}
         </h2>
         {runnings.length > 1 && (
-          <div className="run-tabs no-print no-present" role="group" aria-label="Pilih pekerjaan berjalan">
+          <div ref={tabsRef} className="run-tabs no-print no-present" role="group" aria-label="Pilih pekerjaan berjalan">
             {runnings.map((r) => (
               <button
                 key={r.id}
@@ -234,9 +259,10 @@ export function TimerPanel({
     return (
       <>
         {multi ? (
-          <div className="stack">
+          <div className="deck-board" ref={boardRef}>
             {liveDeck}
-            {startDeck(true)}
+            {planDeck}
+            <SelectionLink boardRef={boardRef} watch={running.id} />
           </div>
         ) : (
           liveDeck
