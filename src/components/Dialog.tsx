@@ -36,7 +36,7 @@ export function Dialog({
       dialog.showModal();
       // Fokus awal ke judul, bukan kolom pertama (papan ketik ponsel akan menutupi dialog) dan
       // bukan wadah gulir. Pembaca layar membacakan nama dialog lalu isinya.
-      titleRef.current?.focus();
+      titleRef.current?.focus({ preventScroll: true });
     }
     if (!open && dialog.open) dialog.close();
   }, [open]);
@@ -68,7 +68,7 @@ export function Dialog({
         setTimeout(() => {
           const dialog = ref.current;
           if (pointerDown.current || !dialog?.open || dialog.contains(document.activeElement)) return;
-          titleRef.current?.focus();
+          titleRef.current?.focus({ preventScroll: true });
         }, 0);
       }}
     >

@@ -442,6 +442,9 @@ dialog.dlg[open] { position: fixed; inset: 0; margin: auto; display: flex; flex-
 dialog.dlg[open] > .inner { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 dialog.dlg[open] header, dialog.dlg[open] footer { flex: none; }
 dialog.dlg[open] .body { flex: 1 1 auto; min-height: 0; }
+/* Saat jendela melayang terbuka, halaman di belakangnya dikunci: tidak ikut menggulir, dan lebar bilah gulir dipertahankan supaya tidak ada geseran. */
+html:has(dialog.dlg[open]) { overflow: hidden; scrollbar-gutter: stable; }
+dialog.dlg { overscroll-behavior: contain; }
 dialog.dlg::backdrop { background: rgba(8, 40, 30, .55); }
 dialog.dlg > form, dialog.dlg > .inner { padding: 0; margin: 0; }
 .dlg header { padding: 16px 20px 12px; border-bottom: 1px solid var(--line-soft); }
