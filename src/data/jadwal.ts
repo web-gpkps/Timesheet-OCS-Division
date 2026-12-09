@@ -10,6 +10,8 @@ import type { CellValue, ReadOptions } from "@/sheets/transport";
 import { deleteEntry, findRunningEntry } from "./entries";
 import { logAction } from "./log";
 import { readMaster } from "./master";
+import { randomBytes } from "node:crypto";
+import type { AgendaInput } from "@/domain/validate";
 
 const RANGE = `'${TAB.jadwal}'!A2:P`;
 const text = (v: CellValue | undefined): string => (v === undefined ? "" : String(v).trim());
@@ -146,4 +148,23 @@ export async function resetAgenda(
     `dari ${a.status}${a.doneDate ? ` (selesai ${a.doneDate})` : ""}; timer dibatalkan: ${timerCancelled ? "ya" : "tidak"} | ${a.title}`,
   );
   return { ok: true, agenda: { ...a, status: "Belum", doneDate: "" }, timerCancelled };
+}
+
+const newAgendaId = (): string => `m${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
+
+/**
+ * Admin menambah satu agenda ke tab Jadwal. Tempatnya di dashboard (Hari ini / Minggu ini / Bulan ini / Mendatang)
+ * ditentukan sendiri oleh `agendaWindows` dari tanggalnya. Tanpa pengingat email (kolom Pengingat "-").
+ */
+export async function createAgenda(user: SessionUser, input: AgendaInput): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  if (user.role !== "admin") return { ok: false, error: "Hanya Admin yang dapat menambah agenda." };
+  const master = await readMaster();
+  const activity = master.activities.find((a) => a.name === input.activity);
+  if (!activity) return { ok: false, error: "Kegiatan tidak ada di daftar." };
+  const id = newAgendaId();
+  await getTransport().appendRows(TAB.jadwal, [
+    [id, input.start, input.due, activity.code, input.title, activity.group, activity.name, input.output, input.owners, input.owners, "Belum", "", "", "", "-", "manual"],
+  ]);
+  await logAction(user.name, "Agenda Ditambah", id, `${input.start === input.due ? input.due : `${input.start} s.d. ${input.due}`} | ${input.title}`);
+  return { ok: true, id };
 }

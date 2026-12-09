@@ -5,6 +5,8 @@ import { agendaResetAction, agendaStartAction, agendaStatusAction, rutinDoneActi
 import { agendaWindows, dueLabel, isPeriod, type AgendaStatus, type Routine } from "@/domain/jadwal";
 import { formatDateShort, monthName, monthOf } from "@/lib/time";
 import { scrollToTimerOnPhone } from "@/lib/scroll-timer";
+import { AddAgendaDialog } from "./AddAgendaDialog";
+import type { ActivityOption } from "./ActivitySelect";
 import { ScopeToggle, type Scope } from "./ScopeToggle";
 import { useRunner } from "./use-runner";
 
@@ -85,6 +87,10 @@ export function AgendaPanel({
   busy,
   scope,
   onScopeChange,
+  canAdd = false,
+  activities = [],
+  people = [],
+  meName = "",
 }: {
   agenda: readonly AgendaItem[];
   routines: readonly Routine[];
@@ -95,7 +101,13 @@ export function AgendaPanel({
   /** Cakupan dikendalikan induk (TodayBoard) supaya Agenda kerja dan Pekerjaan hari ini memakai pilihan yang sama. */
   scope: Scope;
   onScopeChange: (s: Scope) => void;
+  /** Hanya Admin: tombol Tambah agenda. */
+  canAdd?: boolean;
+  activities?: readonly ActivityOption[];
+  people?: readonly string[];
+  meName?: string;
 }) {
+  const [addOpen, setAddOpen] = useState(false);
   const act = useRunner();
   const [actingId, setActingId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -254,10 +266,14 @@ export function AgendaPanel({
     <section className="panel" aria-label="Agenda kerja">
       <header>
         <h2>Agenda kerja</h2>
-        {hasOthers && (
-          <ScopeToggle scope={scope} onChange={onScopeChange} label="Cakupan agenda" />
-        )}
+        <span className="head-tools">
+          {canAdd && <button className="btn small go" onClick={() => setAddOpen(true)}>Tambah agenda</button>}
+          {hasOthers && (
+            <ScopeToggle scope={scope} onChange={onScopeChange} label="Cakupan agenda" />
+          )}
+        </span>
       </header>
+      {canAdd && <AddAgendaDialog open={addOpen} onClose={() => setAddOpen(false)} activities={activities} people={people} meName={meName} today={today} />}
 
       <div className="agenda-search">
         <input

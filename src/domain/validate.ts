@@ -213,3 +213,52 @@ export function validateTodo(
   if (Object.keys(errors).length) return { ok: false, errors };
   return { ok: true, value: { date, activity, description: neutralizeFormula(description) } };
 }
+
+export const MAX_AGENDA_TITLE = 200;
+/** Seberapa jauh tenggat agenda boleh dibuat dari hari ini (sampai ujung jadwal tahunan). */
+export const MAX_AGENDA_DAYS_AHEAD = 730;
+
+export interface AgendaInput {
+  title: string;
+  activity: string;
+  /** Tanggal mulai; sama dengan tenggat bila hanya satu tanggal. */
+  start: string;
+  due: string;
+  output: string;
+  /** Kata kunci penanggung jawab dipisah ";" (nama lengkap, "Division Head", atau "Analyst"). */
+  owners: string;
+}
+
+/** Admin menambah agenda bertanggal ke tab Jadwal; masuk Hari ini / Minggu ini / Bulan ini / Mendatang menurut tanggalnya. */
+export function validateAgenda(
+  raw: unknown,
+  activities: readonly Activity[],
+  names: readonly string[],
+  today: string,
+): Validated<AgendaInput> {
+  const errors: FieldErrors = {};
+  if (!isRecord(raw)) return { ok: false, errors: { form: "Data tidak valid." } };
+  const title = str(raw.title);
+  if (!title) errors.title = "Tulis judul agenda.";
+  else if (title.length > MAX_AGENDA_TITLE) errors.title = `Judul maksimal ${MAX_AGENDA_TITLE} karakter.`;
+  const activity = str(raw.activity);
+  checkActivity(activity, activities, errors);
+  const due = str(raw.due);
+  const start = str(raw.start) || due;
+  if (!isIsoDate(due)) errors.due = "Tanggal tenggat tidak valid.";
+  else if (due < today) errors.due = "Tenggat tidak boleh sebelum hari ini.";
+  else if (due > addDays(today, MAX_AGENDA_DAYS_AHEAD)) errors.due = "Tenggat terlalu jauh.";
+  if (!errors.due && !isIsoDate(start)) errors.start = "Tanggal mulai tidak valid.";
+  else if (!errors.due && start > due) errors.start = "Tanggal mulai tidak boleh setelah tenggat.";
+  const output = str(raw.output);
+  if (output.length > MAX_DESCRIPTION) errors.output = `Output maksimal ${MAX_DESCRIPTION} karakter.`;
+  const tokens = str(raw.owners).split(";").map((t) => t.trim()).filter(Boolean);
+  const known = new Set(["division head", "analyst", ...names.map((n) => n.toLowerCase())]);
+  if (tokens.length === 0) errors.owners = "Pilih penanggung jawab.";
+  else if (tokens.some((t) => !known.has(t.toLowerCase()))) errors.owners = "Penanggung jawab tidak dikenal.";
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return {
+    ok: true,
+    value: { title: neutralizeFormula(title), activity, start, due, output: neutralizeFormula(output), owners: tokens.join(";") },
+  };
+}

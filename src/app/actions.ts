@@ -30,7 +30,7 @@ import {
   startEntry,
   updateEntry,
 } from "@/data/entries";
-import { authorizeAgenda, resetAgenda, setAgendaStatus } from "@/data/jadwal";
+import { authorizeAgenda, createAgenda, resetAgenda, setAgendaStatus } from "@/data/jadwal";
 import { readMaster } from "@/data/master";
 import { setRutinDone } from "@/data/rutin";
 import { completeSourceOfEntry } from "@/data/selesai-otomatis";
@@ -43,6 +43,7 @@ import { ROLE_LABEL, type Role } from "@/domain/types";
 import {
   validateEntry,
   validateFinish,
+  validateAgenda,
   validateStart,
   validateTodo,
   type FieldErrors,
@@ -322,6 +323,20 @@ export async function cancelTodoAction(id: string): Promise<ActionResult> {
 }
 
 // ── Agenda (tab Jadwal) ───────────────────────────────────────────────────
+
+/** Hanya Admin: menambah agenda bertanggal yang masuk Hari ini / Minggu ini / Bulan ini / Mendatang menurut tanggalnya. */
+export async function addAgendaAction(raw: unknown): Promise<ActionResult> {
+  const user = await requireAdmin();
+  return guarded(async () => {
+    const master = await readMaster();
+    const parsed = validateAgenda(raw, master.activities, master.people.filter((p) => p.active).map((p) => p.name), todayJakarta());
+    if (!parsed.ok) return parsed;
+    const created = await createAgenda(user, parsed.value);
+    if (!created.ok) return failure(created.error);
+    refresh();
+    return { ok: true as const };
+  });
+}
 
 export async function agendaStatusAction(id: string, status: string, link?: string): Promise<ActionResult> {
   const user = await requireUser();

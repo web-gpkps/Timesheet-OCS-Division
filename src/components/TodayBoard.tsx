@@ -32,6 +32,8 @@ export function TodayBoard({
   editableNames,
   showPerson,
   canSeeTeam,
+  canAddAgenda,
+  people,
 }: {
   /** Semua pekerjaan berjalan milik sendiri (akun multi task bisa lebih dari satu), yang paling baru di akhir. */
   runnings: readonly RunningInfo[];
@@ -53,6 +55,10 @@ export function TodayBoard({
   showPerson: boolean;
   /** Manajer (Division Head, Admin Analyst): bawaan "Milik saya" supaya daftar tidak ramai; yang lain tetap melihat seperti biasa. */
   canSeeTeam: boolean;
+  /** Hanya Admin: boleh menambah agenda. */
+  canAddAgenda: boolean;
+  /** Nama anggota tim aktif (pilihan penanggung jawab agenda baru). */
+  people: readonly string[];
 }) {
   const [scope, setScope] = useState<Scope>(canSeeTeam ? "mine" : "all");
   const shown = scope === "mine" ? entries.filter((e) => e.name === viewerName) : entries;
@@ -120,7 +126,7 @@ export function TodayBoard({
         </div>
       )}
 
-      <AgendaPanel agenda={agenda} routines={routines} routineHistory={routineHistory} today={today} busy={busy} scope={scope} onScopeChange={setScope} />
+      <AgendaPanel agenda={agenda} routines={routines} routineHistory={routineHistory} today={today} busy={busy} scope={scope} onScopeChange={setScope} canAdd={canAddAgenda} activities={activities} people={people} meName={viewerName} />
 
       <section className="panel" aria-label="Pekerjaan hari ini">
         <header>

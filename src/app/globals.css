@@ -597,12 +597,12 @@ td.short { background: var(--amber-wash); }
 /* Satu update = 3 baris rapat: [waktu | batang | % | keterangan], [link evidence], [tombol]. */
 .plist { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line-soft); max-height: 300px; overflow: auto; }
 .plist li { display: grid; gap: 4px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
-.plist .pline { display: grid; grid-template-columns: 40px 44px 36px minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: 14px; line-height: 1.3; }
+.plist .pline { display: grid; grid-template-columns: 40px 44px 44px minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: 14px; line-height: 1.3; }
 .plist .pline .pbar { align-self: center; width: 44px; height: 6px; }
 .prog.full .plist .pline .pbar { align-self: start; margin-top: 7px; }
 .plist .when { display: grid; font-variant-numeric: tabular-nums; }
 .plist .when small { color: var(--muted); font-size: 11px; }
-.plist .ppct { font-size: 13px; color: var(--green-ink); font-variant-numeric: tabular-nums; text-align: right; }
+.plist .ppct { white-space: nowrap; font-size: 13px; color: var(--green-ink); font-variant-numeric: tabular-nums; text-align: right; }
 /* Ringkas: satu baris, dipotong "…". Lengkapnya lewat tombol View All di tiap update (jendela .pdetail). */
 .plist .ptext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prog.full .plist .ptext { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
@@ -630,7 +630,7 @@ td.short { background: var(--amber-wash); }
 .pbar { display: block; width: 90px; height: 8px; background: var(--line-soft); border-radius: 4px; overflow: hidden; flex: none; }
 .pbar > i { display: block; height: 100%; background: var(--green); }
 .pmini { display: flex; align-items: center; gap: 8px; margin-top: 4px; min-width: 0; }
-.pmini > b { font-size: 12.5px; color: var(--green-ink); font-variant-numeric: tabular-nums; }
+.pmini > b { font-size: 12.5px; color: var(--green-ink); font-variant-numeric: tabular-nums; flex: none; white-space: nowrap; }
 .pmini .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 400px) { .plist .acts .btn { padding: 0 4px; font-size: 12px; } .plist .acts .opt { display: none; } }
 

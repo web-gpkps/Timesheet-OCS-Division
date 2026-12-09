@@ -230,6 +230,8 @@ export default async function TodayPage() {
         editableNames={master.people.filter((p) => p.active && p.role).map((p) => p.name)}
         showPerson={people.length > 1}
         canSeeTeam={isManager(user.role)}
+        canAddAgenda={isAdmin(user.role)}
+        people={master.people.filter((p) => p.active).map((p) => p.name)}
       />
     </AppShell>
   );
