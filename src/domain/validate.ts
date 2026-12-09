@@ -36,6 +36,8 @@ export interface StartInput {
   activity: string;
   description: string;
   todoId?: string;
+  /** Mulai langsung dari form (bukan dari rencana/agenda/rutin): pekerjaannya ikut tercatat di Rencana Kerja Diluar Agenda. */
+  asPlan?: boolean;
 }
 
 export function validateStart(raw: unknown, activities: readonly Activity[]): Validated<StartInput> {
@@ -52,7 +54,7 @@ export function validateStart(raw: unknown, activities: readonly Activity[]): Va
   const todoId = str(raw.todoId);
   return {
     ok: true,
-    value: { activity, description: neutralizeFormula(description), todoId: todoId || undefined },
+    value: { activity, description: neutralizeFormula(description), todoId: todoId || undefined, asPlan: raw.asPlan === true && !todoId ? true : undefined },
   };
 }
 

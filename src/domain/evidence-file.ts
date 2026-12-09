@@ -26,6 +26,11 @@ const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
+/** Jenis evidence dari file yang dipilih: foto bila lolos pemeriksaan foto, selain itu dokumen. */
+export function evidenceKindOf(file: { name: string; type: string; size: number }): EvidenceKind {
+  return validateEvidenceMetadata(file, "photo") === null ? "photo" : "document";
+}
+
 export const PHOTO_ACCEPT = ".jpg,.jpeg,.png,.webp,.heic,.heif";
 export const DOCUMENT_ACCEPT = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx";
 

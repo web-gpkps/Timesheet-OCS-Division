@@ -67,6 +67,8 @@ export function latestProgress(list: readonly ProgressUpdate[]): ProgressUpdate 
 export interface ProgressInput {
   text: string;
   pct: number;
+  /** Link evidence yang sudah tersimpan di Bukti pekerjaan (hasil upload file), ditautkan ke update ini. Opsional. */
+  link?: string;
 }
 
 export function validateProgress(raw: unknown): { ok: true; value: ProgressInput } | { ok: false; errors: Record<string, string> } {
@@ -81,7 +83,9 @@ export function validateProgress(raw: unknown): { ok: true; value: ProgressInput
   const pct = typeof r.pct === "number" ? Math.round(r.pct) : Number.NaN;
   if (!Number.isFinite(pct) || pct < 0 || pct > 100) errors.pct = "Persen harus 0 sampai 100.";
   if (Object.keys(errors).length) return { ok: false, errors };
-  return { ok: true, value: { text, pct } };
+  const link = typeof r.link === "string" ? r.link.trim() : "";
+  if (link.length > 2000) return { ok: false, errors: { form: "Link evidence terlalu panjang." } };
+  return { ok: true, value: link ? { text, pct, link } : { text, pct } };
 }
 
 /** `YYYY-MM-DD HH:mm:ss` dari epoch ms, ditambah `bump` detik (untuk menghindari kembar). Waktu WIB. */

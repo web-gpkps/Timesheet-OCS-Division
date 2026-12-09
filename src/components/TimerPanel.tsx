@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SelectionLink } from "./SelectionLink";
 import { finishAction, startAction } from "@/app/actions";
-import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
+import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, evidenceKindOf, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
 import { durationHours, formatClock, formatElapsed, formatHours, jakartaNow } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
@@ -133,7 +133,7 @@ export function TimerPanel({
 
   const submitStart = () =>
     start.run(
-      () => startAction({ activity, description, todoId }),
+      () => startAction({ activity, description, todoId, asPlan: !todoId }),
       () => { setDescription(""); setTodoId(undefined); setCustomTitle(""); },
       {
         success: `Pekerjaan dimulai: ${activity}.`,
@@ -346,7 +346,7 @@ export function TimerPanel({
                   setEvError("");
                   try {
                     if (evFile) {
-                      const kind: EvidenceKind = validateEvidenceMetadata(evFile, "photo") === null ? "photo" : "document";
+                      const kind: EvidenceKind = evidenceKindOf(evFile);
                       setEvProgress(0);
                       await uploadEvidence({ endpoint: `/api/evidence/${encodeURIComponent(running.id)}`, file: evFile, kind, onProgress: setEvProgress });
                       setEvFile(null);

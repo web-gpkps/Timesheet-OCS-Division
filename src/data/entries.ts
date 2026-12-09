@@ -45,7 +45,7 @@ import { INPUT_FIRST_ROW, INPUT_LAST_ROW, TAB } from "@/sheets/config";
 import { PAGE_READ, type CellValue, type RangeUpdate, type ReadOptions } from "@/sheets/transport";
 import { logAction, stamp } from "./log";
 import { readMaster } from "./master";
-import { loadTodosEarly, markTodoRunning, markTodoDone, markTodoOpen } from "./todos";
+import { adoptRunningTodo, loadTodosEarly, markTodoRunning, markTodoDone, markTodoOpen } from "./todos";
 
 export type Result<T = void> =
   | { ok: true; value: T }
@@ -261,7 +261,7 @@ const clockLabel = (secs: number): string =>
 /** Klik Mulai: the server stamps the clock, so the start time cannot be typed in. */
 export function startEntry(user: SessionUser, input: StartInput): Promise<Result<string>> {
   return serialized(async () => {
-    const todos = input.todoId ? loadTodosEarly() : undefined; // sama tick dengan baca entri: satu batchGet
+    const todos = input.todoId || input.asPlan ? loadTodosEarly() : undefined; // sama tick dengan baca entri: satu batchGet
     const { rows, entries } = await loadRows();
     // Akun multi task boleh menjalankan beberapa pekerjaan sekaligus; yang lain hanya satu.
     const multi = canMultiTask(user.name);
@@ -310,7 +310,11 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
     await getTransport().writeRanges(entryUpdates(entry, row));
     // Plan update and log do not depend on each other: one round trip instead of two.
     await alongsideLog([
-      input.todoId ? markTodoRunning(input.todoId, user.name, entry.id, todos) : undefined,
+      input.todoId
+        ? markTodoRunning(input.todoId, user.name, entry.id, todos)
+        : input.asPlan
+          ? adoptRunningTodo(user.name, now.date, input.activity, input.description, entry.id, todos)
+          : undefined,
       logAction(user.name, "Mulai", entry.id, `${input.activity} — ${input.description}`),
     ]);
     return { ok: true, value: entry.id };
@@ -565,10 +569,12 @@ export function addProgress(user: SessionUser, id: string, input: ProgressInput)
     if (entry.progress.length >= MAX_PROGRESS_UPDATES) {
       return fail(`Sudah ada ${MAX_PROGRESS_UPDATES} update. Ubah atau hapus yang lama dulu.`, "text");
     }
+    // Evidence opsional: hanya link yang sudah tersimpan di Bukti pekerjaan (hasil upload) yang boleh ditautkan.
+    if (input.link && !entry.links.includes(input.link)) return fail("Evidence belum tersimpan di Bukti pekerjaan. Coba upload lagi.", "form");
     const now = jakartaNow();
-    const update: ProgressUpdate = { at: uniqueStamp(now.epoch, entry.progress), pct: input.pct, text: input.text, links: [] };
+    const update: ProgressUpdate = { at: uniqueStamp(now.epoch, entry.progress), pct: input.pct, text: input.text, links: input.link ? [input.link] : [] };
     await writeProgress(entry.row, [...entry.progress, update]);
-    await logAction(user.name, "Progress", entry.id, progressDetail(update));
+    await logAction(user.name, "Progress", entry.id, progressDetail(update) + (input.link ? ` | evidence: ${input.link}` : ""));
     return { ok: true, value: undefined };
   });
 }

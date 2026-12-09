@@ -11,9 +11,12 @@ import {
   PROGRESS_STEP,
   type ProgressUpdate,
 } from "@/domain/progress";
+import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, evidenceKindOf, validateEvidenceMetadata } from "@/domain/evidence-file";
+import { uploadEvidence } from "@/lib/evidence-upload-client";
 import { formatDateShort } from "@/lib/time";
 import { Dialog } from "./Dialog";
 import { EvidenceDialog } from "./EntryDialogs";
+import { FileDrop } from "./FileDrop";
 import { useRunner } from "./use-runner";
 
 /** Persen yang otomatis ditambahkan pada form update berikutnya (pengguna tetap bisa menggesernya). */
@@ -48,22 +51,38 @@ function ProgressForm({
   errors,
   onCancel,
   resetOnOk,
+  withEvidence = false,
+  uploadPct = null,
 }: {
   initialText: string;
   initialPct: number;
   submitLabel: string;
   placeholder: string;
-  run: (text: string, pct: number, reset: () => void) => void;
+  run: (text: string, pct: number, reset: () => void, file: File | null) => void;
   pending: boolean;
   errors: Record<string, string>;
   onCancel?: () => void;
   resetOnOk?: boolean;
+  /** Tampilkan kotak upload evidence (opsional, file saja, tanpa link). */
+  withEvidence?: boolean;
+  /** Kemajuan unggah evidence (0-100) selama file diunggah; null bila tidak sedang. */
+  uploadPct?: number | null;
 }) {
   const [text, setText] = useState(initialText);
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState("");
+  const pickFile = (picked: File | null) => {
+    setFileError("");
+    if (picked && validateEvidenceMetadata(picked, "photo") && validateEvidenceMetadata(picked, "document")) {
+      setFileError("File ini bukan foto atau dokumen yang didukung (JPG, PNG, WEBP, HEIC, PDF, Word, Excel, PowerPoint).");
+      return;
+    }
+    setFile(picked);
+  };
   const [pct, setPct] = useState(initialPct);
   // Setelah update tersimpan, persen awal berikutnya naik sendiri (nilai awal berubah).
   useEffect(() => { setPct(initialPct); }, [initialPct]);
-  const submit = () => run(text, pct, () => { if (resetOnOk) setText(""); });
+  const submit = () => run(text, pct, () => { if (resetOnOk) { setText(""); setFile(null); } }, withEvidence ? file : null);
   return (
     <div className="pform">
       <input
@@ -76,6 +95,24 @@ function ProgressForm({
         onKeyDown={(e) => { if (e.key === "Enter" && !pending) submit(); }}
       />
       <PctSlider value={pct} onChange={setPct} label="Persen progress" />
+      {withEvidence && (
+        <div className="pev-drop">
+          <FileDrop
+            label="Upload evidence (opsional)"
+            accept={`${PHOTO_ACCEPT},${DOCUMENT_ACCEPT}`}
+            file={file}
+            onFile={pickFile}
+            disabled={pending}
+            photo={file ? evidenceKindOf(file) === "photo" : true}
+          />
+          {uploadPct !== null && (
+            <div className="bar" role="progressbar" aria-label="Kemajuan unggah evidence" aria-valuenow={uploadPct} aria-valuemin={0} aria-valuemax={100}>
+              <i style={{ width: `${uploadPct}%` }} />
+            </div>
+          )}
+          {fileError && <p className="perr" role="alert">{fileError}</p>}
+        </div>
+      )}
       {(errors.text || errors.pct || errors.form) && (
         <p className="perr" role="alert">{errors.text ?? errors.pct ?? errors.form}</p>
       )}
@@ -208,6 +245,8 @@ export function ProgressLog({
   title?: string;
 }) {
   const add = useRunner();
+  const [uploadPct, setUploadPct] = useState<number | null>(null);
+  const [uploadError, setUploadError] = useState("");
   const [evidenceAt, setEvidenceAt] = useState<string | null>(null);
   const [viewAt, setViewAt] = useState<string | null>(null);
   const evidenceItem = items.find((u) => u.at === evidenceAt) ?? null;
@@ -230,10 +269,28 @@ export function ProgressLog({
           initialPct={Math.min(100, (last?.pct ?? 0) + AUTO_PCT_STEP)}
           submitLabel="Simpan progress"
           placeholder="Contoh: sudah cek 8 dari 14 laporan"
-          pending={add.pending}
-          errors={add.errors}
+          pending={add.pending || uploadPct !== null}
+          errors={uploadError ? { ...add.errors, form: uploadError } : add.errors}
           resetOnOk
-          run={(text, pct, reset) => add.run(() => addProgressAction(entryId, { text, pct }), reset)}
+          withEvidence
+          uploadPct={uploadPct}
+          run={async (text, pct, reset, file) => {
+            // Evidence opsional diunggah dulu; bila gagal, update belum disimpan dan bisa dicoba lagi atau tanpa file.
+            setUploadError("");
+            let link: string | undefined;
+            if (file && text.trim()) {
+              try {
+                setUploadPct(0);
+                link = (await uploadEvidence({ endpoint: `/api/evidence/${encodeURIComponent(entryId)}`, file, kind: evidenceKindOf(file), onProgress: setUploadPct })).url;
+              } catch (error) {
+                setUploadError(error instanceof Error ? error.message : "Evidence gagal diupload.");
+                return;
+              } finally {
+                setUploadPct(null);
+              }
+            }
+            add.run(() => addProgressAction(entryId, { text, pct, link }), reset);
+          }}
         />
       )}
 

@@ -112,6 +112,33 @@ export async function markTodoDone(entryId: string, early?: Promise<Positioned[]
   if (found) await setStatus(found.row, "Selesai", entryId);
 }
 
+/**
+ * Mulai langsung dari form: pekerjaan itu ikut masuk Rencana Kerja Diluar Agenda sebagai rencana Berjalan yang terkait entrinya
+ * (Selesai saat pekerjaan selesai, kembali Belum bila ditunda). Bila rencana terbuka dengan kegiatan dan uraian yang sama sudah ada,
+ * rencana itu yang dipakai supaya tidak ganda. Dipanggil di bawah kunci tulis entri.
+ */
+export async function adoptRunningTodo(
+  owner: string,
+  date: string,
+  activity: string,
+  description: string,
+  entryId: string,
+  early?: Promise<Positioned[]>,
+): Promise<void> {
+  const existing = (await (early ?? load())).find(
+    (p) =>
+      p.todo.name === owner && p.todo.activity === activity && p.todo.description === description &&
+      p.todo.status === "Belum",
+  );
+  if (existing) {
+    await setStatus(existing.row, "Berjalan", entryId);
+    return;
+  }
+  const id = newId();
+  await getTransport().appendRows(TAB.todo, [[id, date, owner, activity, description, "Berjalan", entryId, stamp()]]);
+  await logAction(owner, "Rencana", id, `${date} ${activity} — ${description} (dari Mulai pekerjaan)`);
+}
+
 /** Work paused or its entry removed: the plan goes back on the list so it can be restarted. */
 export async function markTodoOpen(entryId: string, early?: Promise<Positioned[]>): Promise<boolean> {
   const found = (await (early ?? load())).find((p) => p.todo.entryId === entryId);
