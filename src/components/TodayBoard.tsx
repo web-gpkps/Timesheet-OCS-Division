@@ -13,6 +13,24 @@ import { Ribbon, type RibbonLane } from "./Ribbon";
 import { TimerPanel, type RunningInfo } from "./TimerPanel";
 import { waitingTodos, type TodoItem } from "./TodoPanel";
 
+type Urutan = "selesai" | "jam";
+
+/**
+ * Urutan baris "Pekerjaan hari ini". "selesai": yang sedang berjalan selalu paling atas (terbaru dimulai di atas), lalu yang
+ * paling baru selesai. "jam": urutan jam mulai bawaan. Urutan stabil: baris yang setara tetap pada urutan asalnya.
+ */
+function urutkan<T extends { running: boolean; startSecs: number | null; endSecs: number | null }>(rows: readonly T[], by: Urutan): T[] {
+  if (by === "jam") return [...rows];
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => {
+      if (a.row.running !== b.row.running) return a.row.running ? -1 : 1;
+      const key = (r: T) => (r.running ? (r.startSecs ?? -1) : (r.endSecs ?? -1));
+      return key(b.row) - key(a.row) || (b.row.startSecs ?? -1) - (a.row.startSecs ?? -1) || a.index - b.index;
+    })
+    .map((x) => x.row);
+}
+
 /** The working surface of "Hari ini": clock, day ribbon, plan, and the day's entries. */
 export function TodayBoard({
   runnings,
@@ -61,7 +79,9 @@ export function TodayBoard({
   people: readonly string[];
 }) {
   const [scope, setScope] = useState<Scope>(canSeeTeam ? "mine" : "all");
-  const shown = scope === "mine" ? entries.filter((e) => e.name === viewerName) : entries;
+  const [urutan, setUrutan] = useState<Urutan>("selesai");
+  const scoped = scope === "mine" ? entries.filter((e) => e.name === viewerName) : entries;
+  const shown = urutkan(scoped, urutan);
   const [requestEdit, setRequestEdit] = useState<{ id: string; nonce: number } | null>(null);
   const [finishRequest, setFinishRequest] = useState<{ nonce: number } | null>(null);
   // Pekerjaan yang tampil di panel atas: yang dipilih lewat klik kartu, bawaannya yang paling baru dimulai.
@@ -132,6 +152,14 @@ export function TodayBoard({
         <header>
           <h2>Pekerjaan hari ini</h2>
           <span className="head-tools">
+            <div className="seg-pick" style={{ maxWidth: 300 }} role="group" aria-label="Urutan pekerjaan hari ini">
+              <button type="button" className={`btn small${urutan === "selesai" ? " go" : ""}`} aria-pressed={urutan === "selesai"} onClick={() => setUrutan("selesai")}>
+                Terbaru selesai
+              </button>
+              <button type="button" className={`btn small${urutan === "jam" ? " go" : ""}`} aria-pressed={urutan === "jam"} onClick={() => setUrutan("jam")}>
+                Jam mulai
+              </button>
+            </div>
             {showPerson && <ScopeToggle scope={scope} onChange={setScope} label="Cakupan pekerjaan hari ini" />}
             <span className="note">{shown.length} entri</span>
           </span>

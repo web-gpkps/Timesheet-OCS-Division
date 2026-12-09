@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SelectionLink } from "./SelectionLink";
-import { addEvidenceLinkAction, finishAction, startAction } from "@/app/actions";
+import { finishAction, startAction } from "@/app/actions";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
 import { durationHours, formatClock, formatElapsed, formatHours, jakartaNow } from "@/lib/time";
@@ -90,13 +90,12 @@ export function TimerPanel({
   const [status, setStatus] = useState<"Selesai" | "Tertunda">("Selesai");
   const [note, setNote] = useState("");
   const [finalText, setFinalText] = useState("");
-  // Evidence opsional saat mengakhiri: file (foto/dokumen) dan/atau link. Diunggah sebelum jam dihentikan,
+  // Evidence opsional saat mengakhiri: file (foto/dokumen). Diunggah sebelum jam dihentikan,
   // jadi bila gagal pekerjaan tetap berjalan dan bisa dicoba lagi atau dikosongkan.
   const [evFile, setEvFile] = useState<File | null>(null);
-  const [evLink, setEvLink] = useState("");
   const [evProgress, setEvProgress] = useState<number | null>(null);
   const [evError, setEvError] = useState("");
-  const resetEvidence = () => { setEvFile(null); setEvLink(""); setEvProgress(null); setEvError(""); };
+  const resetEvidence = () => { setEvFile(null); setEvProgress(null); setEvError(""); };
   const pickEvidence = (picked: File | null) => {
     setEvError("");
     if (!picked) { setEvFile(null); return; }
@@ -352,11 +351,6 @@ export function TimerPanel({
                       await uploadEvidence({ endpoint: `/api/evidence/${encodeURIComponent(running.id)}`, file: evFile, kind, onProgress: setEvProgress });
                       setEvFile(null);
                     }
-                    if (evLink.trim()) {
-                      const added = await addEvidenceLinkAction(running.id, evLink.trim());
-                      if (!added.ok) throw new Error(Object.values(added.errors)[0] ?? "Link evidence tidak bisa disimpan.");
-                      setEvLink("");
-                    }
                   } catch (error) {
                     setEvError(error instanceof Error ? error.message : "Evidence gagal diupload.");
                     setEvProgress(null);
@@ -407,9 +401,6 @@ export function TimerPanel({
               disabled={evProgress !== null || finish.pending}
               photo={evFile ? validateEvidenceMetadata(evFile, "photo") === null : true}
             />
-            <Field label="Atau link evidence (opsional)">
-              <input type="url" value={evLink} placeholder="https://…" disabled={evProgress !== null || finish.pending} onChange={(e) => { setEvLink(e.target.value); setEvError(""); }} />
-            </Field>
             {evProgress !== null && (
               <div style={{ marginBottom: 12 }}>
                 <div className="bar" role="progressbar" aria-label="Kemajuan unggah evidence" aria-valuenow={evProgress} aria-valuemin={0} aria-valuemax={100}>
