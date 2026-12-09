@@ -105,6 +105,20 @@ export function TimerPanel({
     }
     setEvFile(picked);
   };
+  // Ctrl+V file di mana pun pada dialog Akhiri menjadi evidence; tempelan teks biasa tidak disentuh.
+  const pickEvidenceRef = useRef(pickEvidence);
+  pickEvidenceRef.current = pickEvidence;
+  useEffect(() => {
+    if (!finishing) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const pasted = e.clipboardData?.files?.[0];
+      if (!pasted) return;
+      e.preventDefault();
+      pickEvidenceRef.current(pasted);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [finishing]);
   const [addOpen, setAddOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   // Lama berjalan saat dialog dibuka; jam yang berdetak tidak ikut ke dalam dialog.
@@ -395,6 +409,7 @@ export function TimerPanel({
           <div className="finish-evidence">
             <FileDrop
               label="Upload evidence (opsional): foto atau dokumen"
+              compact
               accept={`${PHOTO_ACCEPT},${DOCUMENT_ACCEPT}`}
               file={evFile}
               onFile={pickEvidence}

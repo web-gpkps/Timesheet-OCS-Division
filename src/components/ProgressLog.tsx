@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { addProgressAction, deleteProgressAction, editProgressAction } from "@/app/actions";
 import {
@@ -52,6 +52,7 @@ function ProgressForm({
   onCancel,
   resetOnOk,
   withEvidence = false,
+  compact = true,
   uploadPct = null,
 }: {
   initialText: string;
@@ -65,6 +66,8 @@ function ProgressForm({
   resetOnOk?: boolean;
   /** Tampilkan kotak upload evidence (opsional, file saja, tanpa link). */
   withEvidence?: boolean;
+  /** Kotak evidence ringkas satu baris (panel Sedang dikerjakan); jendela dari tabel memakai ukuran biasa. */
+  compact?: boolean;
   /** Kemajuan unggah evidence (0-100) selama file diunggah; null bila tidak sedang. */
   uploadPct?: number | null;
 }) {
@@ -82,9 +85,35 @@ function ProgressForm({
   const [pct, setPct] = useState(initialPct);
   // Setelah update tersimpan, persen awal berikutnya naik sendiri (nilai awal berubah).
   useEffect(() => { setPct(initialPct); }, [initialPct]);
+  // Ctrl+V file (salinan dari File Explorer atau tangkapan layar) menjadi evidence; tempelan teks biasa tidak disentuh.
+  // Di dalam jendela (Update Progress dari tabel) berlaku di mana pun pada jendela itu; di dashboard berlaku di panel Sedang dikerjakan atau halaman kosong.
+  const root = useRef<HTMLDivElement>(null);
+  const pickRef = useRef(pickFile);
+  pickRef.current = pickFile;
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  useEffect(() => {
+    if (!withEvidence) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const el = root.current;
+      const pasted = e.clipboardData?.files?.[0];
+      if (!el || !pasted || pendingRef.current) return;
+      const dialog = el.closest("dialog");
+      const target = e.target as Node | null;
+      // Di dashboard: fokus di form, di mana pun pada panel Sedang dikerjakan, atau di halaman kosong (body), selama tidak ada jendela terbuka.
+      const panel = !!(target as Element | null)?.closest?.("[aria-label=\"Pekerjaan berjalan\"]");
+      const free = target === document.body || target === document.documentElement;
+      const inside = dialog ? dialog.contains(target) || target === document.body : !document.querySelector("dialog[open]") && (el.contains(target) || panel || free);
+      if (!inside) return;
+      e.preventDefault();
+      pickRef.current(pasted);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [withEvidence]);
   const submit = () => run(text, pct, () => { if (resetOnOk) { setText(""); setFile(null); } }, withEvidence ? file : null);
   return (
-    <div className="pform">
+    <div className="pform" ref={root}>
       <input
         type="text"
         value={text}
@@ -99,6 +128,7 @@ function ProgressForm({
         <div className="pev-drop">
           <FileDrop
             label="Upload evidence (opsional)"
+            compact={compact}
             accept={`${PHOTO_ACCEPT},${DOCUMENT_ACCEPT}`}
             file={file}
             onFile={pickFile}
@@ -273,6 +303,7 @@ export function ProgressLog({
           errors={uploadError ? { ...add.errors, form: uploadError } : add.errors}
           resetOnOk
           withEvidence
+          compact={!full}
           uploadPct={uploadPct}
           run={async (text, pct, reset, file) => {
             // Evidence opsional diunggah dulu; bila gagal, update belum disimpan dan bisa dicoba lagi atau tanpa file.

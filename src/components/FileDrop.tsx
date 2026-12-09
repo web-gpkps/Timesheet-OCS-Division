@@ -19,6 +19,7 @@ export function FileDrop({
   onFile,
   disabled,
   photo,
+  compact = false,
 }: {
   label: string;
   accept: string;
@@ -26,6 +27,8 @@ export function FileDrop({
   onFile: (file: File | null) => void;
   disabled?: boolean;
   photo?: boolean;
+  /** Tampilan ringkas satu baris kecil (untuk form yang sudah padat, mis. Update progress). */
+  compact?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const labelId = useId();
@@ -51,8 +54,8 @@ export function FileDrop({
   const choose = () => !disabled && input.current?.click();
 
   return (
-    <div className="field">
-      <span id={labelId} className="filedrop-label">{label}</span>
+    <div className={compact ? "field filedrop-compact" : "field"}>
+      <span id={labelId} className={compact ? "sr-only" : "filedrop-label"}>{label}</span>
       <input
         ref={input}
         type="file"
@@ -100,7 +103,8 @@ export function FileDrop({
         >
           <span className="filedrop-ico" aria-hidden="true">⇪</span>
           <span className="filedrop-text">
-            <b>{over ? "Drop File Here" : "Copy File Here / Klik Upload File"}</b>
+            <b>{over ? "Drop File Here" : compact ? "Evidence (opsional)" : "Copy File Here / Klik Upload File"}</b>
+            {compact && !over && <span>klik, seret, atau Ctrl+V</span>}
           </span>
         </div>
       )}
