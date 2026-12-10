@@ -45,7 +45,7 @@ import { INPUT_FIRST_ROW, INPUT_LAST_ROW, TAB } from "@/sheets/config";
 import { PAGE_READ, type CellValue, type RangeUpdate, type ReadOptions } from "@/sheets/transport";
 import { logAction, stamp } from "./log";
 import { readMaster } from "./master";
-import { adoptRunningTodo, loadTodosEarly, markTodoRunning, markTodoDone, markTodoOpen } from "./todos";
+import { adoptRunningTodo, loadTodosEarly, markTodoRunning, markTodoDone, markTodoOpen, syncTodoText } from "./todos";
 
 export type Result<T = void> =
   | { ok: true; value: T }
@@ -352,10 +352,16 @@ export function finishEntry(user: SessionUser, id: string, input: FinishInput): 
     };
     await getTransport().writeRanges(entryUpdates({ ...updated, id: entry.id }, entry.row));
     let carry = false;
+    // Dialog Akhiri boleh mengubah uraian: rencana terkait ikut berubah sebelum ditandai Selesai/Belum.
+    const sync = updated.description !== entry.description
+      ? syncTodoText(entry.id, updated.activity, updated.description, todos)
+      : Promise.resolve();
     await alongsideLog([
-      input.status === "Selesai"
-        ? markTodoDone(entry.id, todos)
-        : markTodoOpen(entry.id, todos).then((found) => { carry = !found; }),
+      sync.then(() =>
+        input.status === "Selesai"
+          ? markTodoDone(entry.id, todos)
+          : markTodoOpen(entry.id, todos).then((found) => { carry = !found; }),
+      ),
       logAction(user.name, "Selesai", entry.id, `${updated.hours} jam, ${input.status}`),
     ]);
     return { ok: true, value: carry };
@@ -455,12 +461,18 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
     };
     await getTransport().writeRanges(entryUpdates(updated, entry.row));
     let carry = false;
+    // Koreksi boleh mengubah kegiatan/uraian: rencana terkait ikut berubah.
+    const sync = entry.activity !== updated.activity || entry.description !== updated.description
+      ? syncTodoText(entry.id, updated.activity, updated.description)
+      : Promise.resolve();
     await alongsideLog([
-      updated.status === "Selesai"
-        ? markTodoDone(entry.id)
-        : updated.status === "Tertunda"
-          ? markTodoOpen(entry.id).then((found) => { carry = !found; })
-          : undefined,
+      sync.then(() =>
+        updated.status === "Selesai"
+          ? markTodoDone(entry.id)
+          : updated.status === "Tertunda"
+            ? markTodoOpen(entry.id).then((found) => { carry = !found; })
+            : undefined,
+      ),
       logAction(
         user.name, "Koreksi", entry.id,
         `${input.reason} | sebelum: ${before} | sesudah: ${input.date} ${clockLabel(input.start)}–${input.end === null ? "…" : clockLabel(input.end)} ${input.status}`,
@@ -486,10 +498,13 @@ export function editEntryText(user: SessionUser, id: string, input: { activity: 
       { range: `${cell("C")}:D${entry.row}`, values: [[input.activity, input.description]] },
       { range: cell("S"), values: [[stamp()]] },
     ]);
-    await logAction(
-      user.name, "Edit", entry.id,
-      `sebelum: “${entry.activity}” “${entry.description}” | sesudah: “${input.activity}” “${input.description}”`,
-    );
+    await alongsideLog([
+      syncTodoText(entry.id, input.activity, input.description),
+      logAction(
+        user.name, "Edit", entry.id,
+        `sebelum: “${entry.activity}” “${entry.description}” | sesudah: “${input.activity}” “${input.description}”`,
+      ),
+    ]);
     return { ok: true, value: undefined };
   });
 }

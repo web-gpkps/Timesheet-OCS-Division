@@ -113,6 +113,24 @@ export async function markTodoDone(entryId: string, early?: Promise<Positioned[]
 }
 
 /**
+ * Judul (kegiatan) atau keterangan (uraian) pekerjaan diubah lewat Edit, Koreksi, atau dialog Akhiri: rencana yang terkait
+ * entrinya ikut berubah, supaya panel Sedang dikerjakan dan Rencana Kerja Diluar Agenda selalu satu cerita.
+ */
+export async function syncTodoText(
+  entryId: string,
+  activity: string,
+  description: string,
+  early?: Promise<Positioned[]>,
+): Promise<void> {
+  const found = (await (early ?? load())).find((p) => p.todo.entryId === entryId);
+  if (!found || found.todo.status === "Batal") return;
+  if (found.todo.activity === activity && found.todo.description === description) return;
+  await getTransport().writeRanges([
+    { range: `'${TAB.todo}'!D${found.row}:E${found.row}`, values: [[activity, description]] },
+  ]);
+}
+
+/**
  * Mulai langsung dari form: pekerjaan itu ikut masuk Rencana Kerja Diluar Agenda sebagai rencana Berjalan yang terkait entrinya
  * (Selesai saat pekerjaan selesai, kembali Belum bila ditunda). Bila rencana terbuka dengan kegiatan dan uraian yang sama sudah ada,
  * rencana itu yang dipakai supaya tidak ganda. Dipanggil di bawah kunci tulis entri.
