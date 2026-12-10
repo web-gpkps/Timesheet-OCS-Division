@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { logoutAction } from "@/app/actions";
-import { isAdmin, isManager } from "@/domain/access";
+import { isAdmin, isManagerUser } from "@/domain/access";
 import { ROLE_LABEL, type SessionUser } from "@/domain/types";
 import { PresentToggle } from "./PresentToggle";
 import { StaleMarker } from "./StaleMarker";
@@ -30,7 +30,7 @@ export function AppShell({
   active?: Tab;
   children: React.ReactNode;
 }) {
-  const manager = isManager(user.role);
+  const manager = isManagerUser(user);
   const tabs: { key: Tab; href: string; label: string; short: string; show: boolean }[] = [
     { key: "today", href: "/", label: "Hari ini", short: "Hari ini", show: true },
     { key: "history", href: "/riwayat", label: "Riwayat", short: "Riwayat", show: true },
@@ -65,7 +65,7 @@ export function AppShell({
             <span className="avatar" aria-hidden>{initials(user.name)}</span>
             <span className="who-text">
               <b>{user.name}</b>
-              <small>{ROLE_LABEL[user.role]}</small>
+              <small>{user.test ? "Admin Testing" : ROLE_LABEL[user.role]}</small>
             </span>
           </span>
         </div>

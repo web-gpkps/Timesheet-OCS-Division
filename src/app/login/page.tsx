@@ -12,7 +12,10 @@ export default async function LoginPage() {
   let unavailable = false;
   try {
     // Only people who can actually sign in are offered.
-    names = (await readMaster()).people.filter((p) => p.active && p.role && p.hasPin).map((p) => p.name);
+    const master = await readMaster();
+    names = master.people.filter((p) => p.active && p.role && p.hasPin).map((p) => p.name);
+    // Akun uji bukan pegawai (tidak ada di people), tetapi tetap perlu ada di daftar agar bisa masuk.
+    if (master.testAccount?.active && master.testAccount.hasPin) names.push(master.testAccount.name);
   } catch (error) {
     console.error("Daftar nama login gagal dimuat", error);
     unavailable = true;

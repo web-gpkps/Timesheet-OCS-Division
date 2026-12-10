@@ -2,6 +2,7 @@ import "server-only";
 
 import { headers } from "next/headers";
 import { roleFromLabel } from "@/domain/access";
+import { isTestName } from "@/domain/test-account";
 import type { Activity, Holiday, Person, Role } from "@/domain/types";
 import { ROLE_LABEL } from "@/domain/types";
 import { serialToDate } from "@/lib/time";
@@ -16,6 +17,8 @@ export interface MasterData {
   people: Person[];
   activities: Activity[];
   holidays: Holiday[];
+  /** Akun uji (lihat `domain/test-account`): sengaja TIDAK ada di `people`. Null bila belum dibuat. */
+  testAccount: Person | null;
   /** ABK standard hours per month, keyed by activity group (sheet `Laporan Direksi` F29:F37). */
   abk: Record<string, number>;
   groups: string[];
@@ -120,7 +123,7 @@ async function load(cacheMs: number): Promise<MasterData> {
   const people: Person[] = [];
   pegawai.forEach((row, index) => {
     const name = text(row[1]);
-    if (!name) return;
+    if (!name || isTestName(name)) return; // akun uji tidak boleh menjadi pegawai
     const account = accounts.get(name.toLowerCase());
     people.push({
       name,
@@ -133,6 +136,20 @@ async function load(cacheMs: number): Promise<MasterData> {
       row: PEGAWAI_FIRST_ROW + index,
     });
   });
+
+  const testRow = akun.find((row) => isTestName(text(row[0])));
+  const testAccount: Person | null = testRow
+    ? {
+        name: text(testRow[0]),
+        jabatan: "Admin Testing",
+        hoursPerDay: 6,
+        role: "analyst", // hak ubah selalu seperti Analyst; hak lihat tim datang dari penanda `test` pada sesi
+        active: text(testRow[7]).toUpperCase() !== "TIDAK",
+        hasPin: text(testRow[2]) !== "",
+        mustChangePin: text(testRow[3]).toUpperCase() === "YA",
+        row: 0,
+      }
+    : null;
 
   const activities: Activity[] = [];
   const groups: string[] = [];
@@ -170,7 +187,7 @@ async function load(cacheMs: number): Promise<MasterData> {
     if (group && typeof row[4] === "number") abk[group] = row[4];
   }
 
-  const data = { people, activities, holidays, abk, groups };
+  const data = { people, activities, holidays, testAccount, abk, groups };
   if (Number.isFinite(oldest)) bornAt.set(data, oldest);
   return data;
 }

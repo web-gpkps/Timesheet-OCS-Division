@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   login,
+  saveAccount,
   setPin,
 } from "@/data/accounts";
 import {
@@ -25,7 +26,8 @@ import {
   editProgress,
   findRunningEntry,
   finishEntry,
-  readEntries,
+  purgeTestEntries,
+  readEntriesAll,
   readEntriesFresh,
   editEntryText,
   startEntry,
@@ -36,11 +38,12 @@ import { readMaster } from "@/data/master";
 import { setRutinDone } from "@/data/rutin";
 import { completeSourceOfEntry } from "@/data/selesai-otomatis";
 import { carryOverTertunda } from "@/data/tertunda";
-import { cancelTodo, createTodo, readTodosFresh } from "@/data/todos";
+import { cancelTodo, createTodo, purgeTestTodos, readTodosFresh } from "@/data/todos";
 import { validateProgress } from "@/domain/progress";
 import { AGENDA_STATUSES, type AgendaStatus } from "@/domain/jadwal";
 import { isManager } from "@/domain/access";
 import { ROLE_LABEL, type Role } from "@/domain/types";
+import { TEST_ACCOUNT_NAME } from "@/domain/test-account";
 import {
   validateEntry,
   validateFinish,
@@ -126,7 +129,7 @@ export async function finishAction(id: string, raw: unknown): Promise<ActionResu
     if (!parsed.ok) return parsed;
     // Uraian asli dibaca sebelum menutup (dialog Selesai boleh mengubahnya) untuk mencocokkan agenda/rutin asalnya.
     const status = parsed.value.status;
-    const before = status === "Selesai" || status === "Tertunda" ? (await readEntries()).find((e) => e.id === id) : undefined;
+    const before = status === "Selesai" || status === "Tertunda" ? (await readEntriesAll()).find((e) => e.id === id) : undefined;
     const result = await finishEntry(user, id, parsed.value);
     if (!result.ok) return result;
     if (result.value) await carryOverTertunda(id);
@@ -500,4 +503,51 @@ export async function addHolidayAction(raw: { date: string; name: string; kind: 
 export async function deleteHolidayAction(date: string): Promise<ActionResult> {
   const user = await requireAdmin();
   return guarded(async () => adminResult(await deleteHoliday(user.name, String(date))));
+}
+
+// ── Akun uji (lihat domain/test-account): hanya Admin Analyst asli yang mengelolanya ─────────────────────────────
+
+/** Membuat akun uji (peran tersimpan: Analyst). Kata sandinya diatur terpisah oleh admin; tanpa itu akun belum bisa masuk. */
+export async function createTestAccountAction(): Promise<ActionResult> {
+  const user = await requireAdmin();
+  return guarded(async () => {
+    const master = await readMaster();
+    if (master.testAccount) return failure("Akun uji sudah ada.");
+    await saveAccount(user.name, TEST_ACCOUNT_NAME, "analyst", true);
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+export async function setTestAccountActiveAction(active: boolean): Promise<ActionResult> {
+  const user = await requireAdmin();
+  return guarded(async () => {
+    if (!(await readMaster()).testAccount) return failure("Buat akun uji dulu.");
+    await saveAccount(user.name, TEST_ACCOUNT_NAME, "analyst", active === true);
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+export async function setTestAccountPinAction(pin: string): Promise<ActionResult> {
+  const user = await requireAdmin();
+  if (typeof pin !== "string") return failure("Data tidak valid.");
+  return guarded(async () => {
+    if (!(await readMaster()).testAccount) return failure("Buat akun uji dulu.");
+    const result = await setPin(user.name, TEST_ACCOUNT_NAME, pin);
+    if (!result.ok) return failure(result.error);
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+/** Menghapus seluruh pekerjaan dan rencana milik akun uji. Data pegawai asli tidak disentuh. */
+export async function clearTestDataAction(): Promise<ActionResult> {
+  const user = await requireAdmin();
+  return guarded(async () => {
+    await purgeTestEntries(user.name);
+    await purgeTestTodos();
+    refresh();
+    return { ok: true as const };
+  });
 }

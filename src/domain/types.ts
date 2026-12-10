@@ -104,6 +104,8 @@ export interface SessionUser {
   role: Role;
   jabatan: string;
   mustChangePin: boolean;
+  /** Akun uji (lihat `domain/test-account`): hak ubahnya seperti Analyst, hak lihatnya seperti manajer. */
+  test?: boolean;
 }
 
 export interface LogLine {

@@ -2,12 +2,13 @@ import { AppShell } from "@/components/AppShell";
 import { MobileCollapse } from "@/components/MobileCollapse";
 import { RingkasanPeriode, type DaySummary } from "@/components/RingkasanPeriode";
 import { TodayBoard } from "@/components/TodayBoard";
-import { readEntries, toViews } from "@/data/entries";
+import { readEntriesAll, toViews } from "@/data/entries";
 import { readAgenda } from "@/data/jadwal";
 import { readMaster } from "@/data/master";
 import { readRutinDone } from "@/data/rutin";
-import { readTodos } from "@/data/todos";
-import { canMultiTask, isAdmin, isManager, visiblePeople } from "@/domain/access";
+import { readTodosAll } from "@/data/todos";
+import { isTestName, testPerson } from "@/domain/test-account";
+import { canMultiTask, isAdmin, isManagerUser, visiblePeople } from "@/domain/access";
 import { isOpen, monthlySeriesIds, ownedBy, routinePeriod, routinesFor } from "@/domain/jadwal";
 import { toEntryRow } from "@/domain/to-row";
 import type { EntryView } from "@/domain/types";
@@ -28,20 +29,24 @@ function byStart(a: EntryView, b: EntryView): number {
 }
 
 export default async function TodayPage() {
-  const [user, master, entries, todos, agendaAll, rutinDone] = await Promise.all([
+  const [user, master, entriesAll, todosAll, agendaAll, rutinDone] = await Promise.all([
     requireUser(),
     readMaster(),
-    readEntries(),
-    readTodos(),
+    readEntriesAll(),
+    readTodosAll(),
     readAgenda(),
     readRutinDone(),
   ]);
   const now = jakartaNow();
   const today = now.date;
 
-  const people = visiblePeople(user, master.people);
+  // Data akun uji hanya untuk akun uji itu sendiri; bagi yang lain disaring di sini dan tidak pernah sampai ke tampilan.
+  const entries = user.test ? entriesAll : entriesAll.filter((e) => !isTestName(e.name));
+  const todos = user.test ? todosAll : todosAll.filter((t) => !isTestName(t.name));
+  const roster = user.test && master.testAccount ? [...master.people, testPerson(master.testAccount)] : master.people;
+  const people = visiblePeople(user, roster);
   const names = new Set(people.map((p) => p.name));
-  const views = toViews(entries, master.people, master.activities);
+  const views = toViews(entries, roster, master.activities);
   const todayViews = views.filter((e) => e.date === today && names.has(e.name));
 
   // A task left running from an earlier day still blocks Mulai, so look at all of mine.
@@ -142,7 +147,7 @@ export default async function TodayPage() {
   const agenda = agendaAll
     .filter((a) => isOpen(a) || a.status === "Selesai")
     .map((a) => ({ a, mine: ownedBy(a, meRef) }))
-    .filter(({ mine }) => mine || isManager(user.role))
+    .filter(({ mine }) => mine || isManagerUser(user))
     .map(({ a, mine }) => ({
       id: a.id,
       start: a.start,
@@ -236,7 +241,7 @@ export default async function TodayPage() {
         canEditAll={isAdmin(user.role)}
         editableNames={master.people.filter((p) => p.active && p.role).map((p) => p.name)}
         showPerson={people.length > 1}
-        canSeeTeam={isManager(user.role)}
+        canSeeTeam={isManagerUser(user)}
         canAddAgenda={isAdmin(user.role)}
         people={master.people.filter((p) => p.active).map((p) => p.name)}
       />

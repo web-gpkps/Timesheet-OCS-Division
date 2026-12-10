@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 import { roleFromLabel } from "@/domain/access";
+import { isTestName } from "@/domain/test-account";
 import type { Role, SessionUser } from "@/domain/types";
 import { ROLE_LABEL } from "@/domain/types";
 import { PIN_PATTERN, hashPin, verifyPin } from "@/lib/pin";
@@ -144,22 +145,20 @@ export async function login(name: string, pin: string): Promise<LoginResult> {
     return locked ? { ok: false, error: LOCKED, lockSeconds: LOCK_MINUTES * 60 } : { ok: false, error: BAD_CREDENTIALS };
   }
   await write(0, 0, stamp());
-  const master = await readMaster();
-  const person = master.people.find((p) => p.name === name);
-  return {
-    ok: true,
-    user: {
-      name,
-      role: account.role,
-      jabatan: person?.jabatan ?? "",
-      mustChangePin: account.mustChange,
-    },
-  };
+  const user = await userByName(name);
+  if (!user) return { ok: false, error: BAD_CREDENTIALS };
+  return { ok: true, user };
 }
 
 /** Resolves the signed-in user from the sheet on every request, so a deactivated account stops working at once. */
 export async function userByName(name: string): Promise<SessionUser | null> {
   const master = await readMaster();
+  if (isTestName(name)) {
+    // Akun uji: bukan pegawai (tidak ada di `people`). Hak ubahnya seperti Analyst, hak lihatnya lewat `test`.
+    const t = master.testAccount;
+    if (!t || !t.active || !t.hasPin) return null;
+    return { name: t.name, role: "analyst", jabatan: t.jabatan, mustChangePin: t.mustChangePin, test: true };
+  }
   const person = master.people.find((p) => p.name === name);
   if (!person || !person.role || !person.active || !person.hasPin) return null;
   return {

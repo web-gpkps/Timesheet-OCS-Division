@@ -1,8 +1,9 @@
 import "server-only";
 
-import { readEntries, toViews } from "@/data/entries";
+import { readEntries, readEntriesAll, toViews } from "@/data/entries";
 import { readMaster, type MasterData } from "@/data/master";
-import { visiblePeople } from "@/domain/access";
+import { canSeeTestData, visiblePeople } from "@/domain/access";
+import { TEST_ACCOUNT_NAME, testPerson } from "@/domain/test-account";
 import { ENTRY_STATUSES, type EntryView, type SessionUser } from "@/domain/types";
 import { parseReportQuery } from "@/app/rekap/model";
 import { jakartaNow, monthName, monthOf } from "@/lib/time";
@@ -42,8 +43,12 @@ export function filterHistory(
   entries: Awaited<ReturnType<typeof readEntries>>,
 ): HistoryData {
   const now = jakartaNow();
+  // Akun uji bukan pegawai. Admin Analyst dan akun uji melihatnya sebagai pilihan nama tersendiri; baris ujinya baru tampil bila
+  // nama itu dipilih (akun uji sendiri selalu melihat miliknya), sehingga daftar bawaan tetap bersih.
+  const test = canSeeTestData(user) && master.testAccount ? testPerson(master.testAccount) : null;
   const people = visiblePeople(user, master.people);
   const names = new Set(people.map((p) => p.name));
+  if (test && (user.test || query.nama === TEST_ACCOUNT_NAME)) names.add(test.name);
   const person = query.nama && names.has(query.nama) ? query.nama : "";
   const status = (ENTRY_STATUSES as readonly string[]).includes(query.status ?? "") ? query.status! : "";
 
@@ -66,17 +71,17 @@ export function filterHistory(
     fileKey = info.periode === "mingguan" ? `${from}-sd-${to}` : info.periode === "harian" ? from : info.periode === "tahunan" ? String(info.year) : info.month;
   }
 
-  const rows = toViews(entries, master.people, master.activities)
+  const rows = toViews(entries, test ? [...master.people, test] : master.people, master.activities)
     .filter((e) => names.has(e.name) && e.date >= from && e.date <= to)
     .filter((e) => !person || e.name === person)
     .filter((e) => !status || e.status === status)
     .sort((a, b) => b.date.localeCompare(a.date) || (b.startSecs ?? 0) - (a.startSecs ?? 0));
 
-  return { month, periodLabel, fileKey, person, status, master, people, rows, today: now.date };
+  return { month, periodLabel, fileKey, person, status, master, people: test ? [...people, test] : people, rows, today: now.date };
 }
 
 /** Membaca master dan entri lalu menyaring (dipakai unduhan Excel). */
 export async function loadHistory(user: SessionUser, query: HistoryQuery): Promise<HistoryData> {
-  const [master, entries] = await Promise.all([readMaster(), readEntries()]);
+  const [master, entries] = await Promise.all([readMaster(), canSeeTestData(user) ? readEntriesAll() : readEntries()]);
   return filterHistory(user, query, master, entries);
 }

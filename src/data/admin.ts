@@ -17,6 +17,7 @@ import {
   readMaster,
 } from "./master";
 import { activeManagerCount, saveAccount } from "./accounts";
+import { isTestName } from "@/domain/test-account";
 import { readEntriesFresh } from "./entries";
 import { readTodosFresh } from "./todos";
 
@@ -44,6 +45,7 @@ export async function savePerson(actor: string, input: PersonInput): Promise<Adm
   const jabatan = input.jabatan.trim();
   const invalid = checkPersonFields({ name, jabatan, hoursPerDay: input.hoursPerDay });
   if (invalid) return bad(invalid.message, invalid.field);
+  if (isTestName(name)) return bad("Nama itu dicadangkan untuk akun uji (Pengaturan, tab Akun uji).", "name");
 
   const master = await readMaster();
   const existing = input.existing ? master.people.find((p) => p.name === input.existing) : undefined;

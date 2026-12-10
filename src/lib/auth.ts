@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { userByName } from "@/data/accounts";
 import { isSupabaseTransport } from "@/sheets";
 import { supabaseSession } from "./supabase";
-import { isAdmin, isManager } from "@/domain/access";
+import { isAdmin, isManagerUser } from "@/domain/access";
 import type { SessionUser } from "@/domain/types";
 import { readSessionToken, SESSION_COOKIE } from "./session";
 
@@ -32,7 +32,7 @@ export async function requireUser(): Promise<SessionUser> {
 
 export async function requireManager(): Promise<SessionUser> {
   const user = await requireUser();
-  if (!isManager(user.role)) redirect("/");
+  if (!isManagerUser(user)) redirect("/");
   return user;
 }
 

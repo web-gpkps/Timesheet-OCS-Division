@@ -3,6 +3,15 @@ import type { Person, Role, SessionUser } from "./types";
 /** Division Head and Admin Analyst may VIEW everyone's work (Rekap, Riwayat, laporan). */
 export const isManager = (role: Role): boolean => role === "head" || role === "admin";
 
+/**
+ * Hak LIHAT seluruh tim. Akun uji (lihat `domain/test-account`) ikut, tetapi hak ubahnya tetap seperti Analyst biasa:
+ * semua pemeriksaan hak ubah memakai `role`, yang untuk akun uji selalu "analyst".
+ */
+export const isManagerUser = (user: Pick<SessionUser, "role" | "test">): boolean => isManager(user.role) || user.test === true;
+
+/** Data akun uji hanya terlihat oleh akun uji itu sendiri dan Admin Analyst. */
+export const canSeeTestData = (user: Pick<SessionUser, "role" | "test">): boolean => user.test === true || user.role === "admin";
+
 /** Hanya Admin Analyst yang boleh mengubah data orang lain, mengelola akun/kata sandi, pegawai, kegiatan, dan libur. Division Head hanya melihat. */
 export const isAdmin = (role: Role): boolean => role === "admin";
 
@@ -21,7 +30,7 @@ export const canMultiTask = (name: string): boolean => MULTITASK_NAMES.includes(
  */
 export function visiblePeople(viewer: SessionUser, people: readonly Person[]): Person[] {
   const named = people.filter((p) => p.name !== "");
-  if (isManager(viewer.role)) return named;
+  if (isManagerUser(viewer)) return named;
   return named.filter(
     (p) => p.name === viewer.name || p.role === "analyst" || p.role === "admin",
   );

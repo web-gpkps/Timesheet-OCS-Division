@@ -2,9 +2,9 @@ import { AppShell } from "@/components/AppShell";
 import { HistoryBoard } from "@/components/HistoryBoard";
 import { HistoryFilters } from "@/components/HistoryFilters";
 import type { Periode } from "@/components/PeriodFields";
-import { readEntries } from "@/data/entries";
+import { readEntries, readEntriesAll } from "@/data/entries";
 import { readMaster } from "@/data/master";
-import { isAdmin, isManager } from "@/domain/access";
+import { canSeeTestData, isAdmin, isManagerUser } from "@/domain/access";
 import { ENTRY_STATUSES } from "@/domain/types";
 import { toEntryRow } from "@/domain/to-row";
 import { headers } from "next/headers";
@@ -20,7 +20,8 @@ const PERIODES: readonly Periode[] = ["harian", "mingguan", "bulanan", "tahunan"
 
 export default async function HistoryPage({ searchParams }: { searchParams: Search }) {
   // Auth dan pembacaan data berjalan bersamaan; redirect requireUser tetap berlaku sebelum apa pun dirender.
-  const [user, rawQuery, master, entries, head] = await Promise.all([requireUser(), searchParams, readMaster(), readEntries(), headers()]);
+  const [user, rawQuery, master, entriesAll, head] = await Promise.all([requireUser(), searchParams, readMaster(), readEntriesAll(), headers()]);
+  const entries = canSeeTestData(user) ? entriesAll : await readEntries();
   // Bawaan tanpa pilihan: Semua di layar lebar, Harian (hari ini) di HP (iOS dan Android).
   const onPhone = /Android|iPhone|iPod|Mobile/i.test(head.get("user-agent") ?? "");
   const chosen = Boolean(rawQuery.periode || rawQuery.bulan);
@@ -44,7 +45,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Sear
         <div>
           <h1>Riwayat</h1>
           <p>
-            {isManager(user.role)
+            {isManagerUser(user)
               ? isAdmin(user.role)
                 ? "Seluruh pekerjaan tim."
                 : "Seluruh pekerjaan tim. Anda bisa mengubah pekerjaan Anda sendiri."

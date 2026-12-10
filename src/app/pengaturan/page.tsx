@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
-import { ActivitiesPanel, HolidaysPanel, PeoplePanel } from "@/components/SettingsBoard";
+import { ActivitiesPanel, HolidaysPanel, PeoplePanel, TestAccountPanel } from "@/components/SettingsBoard";
+import { readEntriesAll } from "@/data/entries";
+import { isTestName } from "@/domain/test-account";
 import { readLog } from "@/data/log";
 import { readMaster } from "@/data/master";
 import { StaleMarker } from "@/components/StaleMarker";
@@ -14,6 +16,7 @@ const TABS = [
   { key: "pegawai", label: "Pegawai dan akses" },
   { key: "kegiatan", label: "Kegiatan" },
   { key: "libur", label: "Hari libur" },
+  { key: "uji", label: "Akun uji" },
   { key: "log", label: "Log aktivitas" },
 ] as const;
 
@@ -63,8 +66,19 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
       {tab === "libur" && (
         <HolidaysPanel holidays={master.holidays.map((h) => ({ date: h.date, name: h.name, kind: h.kind }))} />
       )}
+      {tab === "uji" && <TestAccountSection account={master.testAccount} />}
       {tab === "log" && <LogPanel />}
     </AppShell>
+  );
+}
+
+async function TestAccountSection({ account }: { account: Awaited<ReturnType<typeof readMaster>>["testAccount"] }) {
+  const entries = account ? (await readEntriesAll()).filter((e) => isTestName(e.name)).length : 0;
+  return (
+    <TestAccountPanel
+      status={account ? { active: account.active, hasPin: account.hasPin } : null}
+      entryCount={entries}
+    />
   );
 }
 

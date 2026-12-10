@@ -4,12 +4,17 @@ import { useState } from "react";
 import {
   type ActionResult,
   addHolidayAction,
+  clearTestDataAction,
+  createTestAccountAction,
   deleteActivityAction,
   deleteHolidayAction,
   resetPinAction,
   saveActivityAction,
   savePersonAction,
+  setTestAccountActiveAction,
+  setTestAccountPinAction,
 } from "@/app/actions";
+import { TEST_ACCOUNT_NAME } from "@/domain/test-account";
 import { formatDateShort } from "@/lib/time";
 import { Dialog, Field } from "./Dialog";
 import { useRunner } from "./use-runner";
@@ -228,7 +233,14 @@ function PersonDialog({ target, onClose }: { target: PersonRow | "new" | null; o
   );
 }
 
-function PinDialog({ person, onClose }: { person: PersonRow | null; onClose: () => void }) {
+function PinDialog({
+  person, onClose, save,
+}: {
+  person: PersonRow | null;
+  onClose: () => void;
+  /** Bawaan: reset kata sandi pegawai. Akun uji memakai aksinya sendiri karena ia bukan pegawai. */
+  save?: (pin: string) => Promise<ActionResult>;
+}) {
   const { pending, errors, run, clear } = useRunner();
   const [pin, setPin] = useState("");
   const [seen, setSeen] = useState<string | null>(null);
@@ -256,7 +268,7 @@ function PinDialog({ person, onClose }: { person: PersonRow | null; onClose: () 
             <button
               className="btn go"
               disabled={pending || pin.length < 6}
-              onClick={() => person && run(() => resetPinAction(person.name, pin), () => setDone(true), { success: `Kata sandi ${person.name} disimpan.`, refresh: false })}
+              onClick={() => person && run(() => (save ? save(pin) : resetPinAction(person.name, pin)), () => setDone(true), { success: `Kata sandi ${person.name} disimpan.`, refresh: false })}
             >
               {pending ? "Menyimpan…" : "Simpan kata sandi"}
             </button>
@@ -460,6 +472,79 @@ export function HolidaysPanel({ holidays }: { holidays: readonly HolidayRow[] })
         work={() => deleteHolidayAction(deleting?.date ?? "")}
         success={deleting ? `Libur ${formatDateShort(deleting.date)} dihapus.` : ""}
         onClose={() => setDeleting(null)}
+      />
+    </section>
+  );
+}
+
+// ── Akun uji ──────────────────────────────────────────────────────────────
+
+/**
+ * Akun uji untuk menjelajahi fitur. Ia bukan pegawai: tidak ada di daftar Pegawai, tidak ikut hitungan, laporan, ABK, atau ekspor,
+ * dan datanya hanya terlihat oleh akun ini sendiri dan Admin Analyst (di Riwayat, pilih nama Admin Testing, serta di Log aktivitas).
+ */
+export function TestAccountPanel({
+  status, entryCount,
+}: {
+  status: { active: boolean; hasPin: boolean } | null;
+  entryCount: number;
+}) {
+  const { pending, errors, run } = useRunner();
+  const [pinOpen, setPinOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const testPerson: PersonRow | null = status
+    ? { name: TEST_ACCOUNT_NAME, jabatan: "Admin Testing", hoursPerDay: 6, role: "analyst", active: status.active, hasPin: status.hasPin, mustChangePin: false }
+    : null;
+
+  return (
+    <section className="panel">
+      <header>
+        <h2>Akun uji</h2>
+        {!status && (
+          <button className="btn small go" disabled={pending} onClick={() => run(() => createTestAccountAction(), undefined, { success: "Akun uji dibuat. Atur kata sandinya.", refresh: false })}>
+            {pending ? "Membuat…" : "Buat akun uji"}
+          </button>
+        )}
+      </header>
+      <div style={{ padding: "4px 18px 14px" }}>
+        <p className="note">
+          Akun <b>{TEST_ACCOUNT_NAME}</b> dipakai untuk menjelajahi fitur. Ia tidak termasuk pegawai: pekerjaannya tidak masuk hitungan, ABK,
+          Rekap, laporan, maupun ekspor, dan tidak terlihat oleh siapa pun selain akun ini dan Admin Analyst. Akun ini bisa melihat seluruh
+          tim, tetapi hanya bisa mengubah datanya sendiri. Namanya tampil di daftar nama halaman Masuk.
+        </p>
+        {errors.form && <p className="err" role="alert">{errors.form}</p>}
+        {!status ? (
+          <p className="note">Akun uji belum dibuat.</p>
+        ) : (
+          <>
+            <p>
+              Status:{" "}
+              {!status.active ? <span className="mark tertunda">Nonaktif</span> : status.hasPin ? <span className="mark selesai">Aktif</span> : <span className="mark proses">Belum punya kata sandi</span>}
+              {" · "}{entryCount} pekerjaan uji tersimpan.
+            </p>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <button className="btn small" onClick={() => setPinOpen(true)}>Atur kata sandi</button>
+              <button
+                className="btn small"
+                disabled={pending}
+                onClick={() => run(() => setTestAccountActiveAction(!status.active), undefined, { success: status.active ? "Akun uji dinonaktifkan." : "Akun uji diaktifkan.", refresh: false })}
+              >
+                {status.active ? "Nonaktifkan" : "Aktifkan"}
+              </button>
+              <button className="btn small danger" disabled={entryCount === 0} onClick={() => setClearOpen(true)}>Hapus data uji</button>
+            </div>
+          </>
+        )}
+      </div>
+      <PinDialog person={pinOpen ? testPerson : null} onClose={() => setPinOpen(false)} save={setTestAccountPinAction} />
+      <ConfirmDelete
+        open={clearOpen}
+        title="Hapus data uji?"
+        description="Semua pekerjaan dan rencana milik akun uji dihapus permanen. Data pegawai asli tidak disentuh."
+        confirmLabel="Hapus data uji"
+        work={() => clearTestDataAction()}
+        success="Data uji dihapus."
+        onClose={() => setClearOpen(false)}
       />
     </section>
   );

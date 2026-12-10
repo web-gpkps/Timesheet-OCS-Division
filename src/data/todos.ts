@@ -3,6 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { cache } from "react";
 import type { SessionUser, Todo, TodoStatus } from "@/domain/types";
+import { isTestName } from "@/domain/test-account";
 import type { TodoInput } from "@/domain/validate";
 import { getTransport } from "@/sheets";
 import { TAB } from "@/sheets/config";
@@ -43,7 +44,18 @@ async function load(options?: ReadOptions): Promise<Positioned[]> {
   return out;
 }
 
-export const readTodos = cache(async (): Promise<Todo[]> => (await load(PAGE_READ)).map((p) => p.todo));
+export const readTodosAll = cache(async (): Promise<Todo[]> => (await load(PAGE_READ)).map((p) => p.todo));
+
+/** Tanpa to-do akun uji (lihat `domain/test-account`); halaman yang boleh menampilkannya memakai `readTodosAll`. */
+export const readTodos = cache(async (): Promise<Todo[]> => (await readTodosAll()).filter((t) => !isTestName(t.name)));
+
+/** Menghapus semua to-do akun uji (sel dikosongkan). Dikembalikan: jumlahnya. */
+export async function purgeTestTodos(): Promise<number> {
+  const mine = (await load()).filter((p) => isTestName(p.todo.name));
+  if (mine.length === 0) return 0;
+  await getTransport().clearRanges(mine.map((p) => `'${TAB.todo}'!A${p.row}:H${p.row}`));
+  return mine.length;
+}
 
 /** Fresh read, for decisions that delete data (never the cached `readTodos`). */
 export async function readTodosFresh(): Promise<Todo[]> {

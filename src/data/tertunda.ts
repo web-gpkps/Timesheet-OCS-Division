@@ -1,7 +1,7 @@
 import "server-only";
 
 import { isOpen } from "@/domain/jadwal";
-import { readEntries } from "./entries";
+import { readEntriesAll } from "./entries";
 import { readAgenda } from "./jadwal";
 import { readMaster } from "./master";
 import { ensureCarryOverTodo } from "./todos";
@@ -14,7 +14,7 @@ import { ensureCarryOverTodo } from "./todos";
  */
 export async function carryOverTertunda(entryId: string): Promise<void> {
   try {
-    const entry = (await readEntries()).find((e) => e.id === entryId);
+    const entry = (await readEntriesAll()).find((e) => e.id === entryId);
     if (!entry || entry.status !== "Tertunda") return;
     const [master, agenda] = await Promise.all([readMaster(), readAgenda()]);
     const description = entry.description.trim();

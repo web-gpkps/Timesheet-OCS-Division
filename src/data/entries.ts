@@ -5,6 +5,7 @@ import { cache } from "react";
 import { canEditEntryOf, canMultiTask, isAdmin } from "@/domain/access";
 import { checkEntryTiming, findClash, findRunning, slotLabel } from "@/domain/entry-rules";
 import { creditOverlap } from "@/domain/overlap";
+import { isTestName } from "@/domain/test-account";
 import { checkEvidenceLink, linkCellError, splitLinks, viewOnlyLink } from "@/domain/evidence-file";
 import type {
   Activity,
@@ -142,7 +143,27 @@ async function readAll(options: ReadOptions): Promise<Entry[]> {
 }
 
 /** Untuk tampilan halaman: cache pendek dan data basi dilayani seketika (lihat `PAGE_READ`). Keputusan menulis selalu baca segar lewat `loadRows`. */
-export const readEntries = cache(() => readAll(PAGE_READ));
+export const readEntriesAll = cache(() => readAll(PAGE_READ));
+
+/**
+ * Bacaan bawaan untuk semua halaman dan laporan: TANPA pekerjaan akun uji (lihat `domain/test-account`), sehingga tidak
+ * mungkin ikut hitungan, rekap, ekspor, atau terlihat orang lain. Halaman yang memang boleh menampilkan data uji
+ * (akun uji sendiri, Admin Analyst di Riwayat) memakai `readEntriesAll` dan menyaringnya sendiri.
+ */
+export const readEntries = cache(async () => (await readEntriesAll()).filter((e) => !isTestName(e.name)));
+
+/** Menghapus semua pekerjaan akun uji (sel dikosongkan, baris tetap). Dikembalikan: jumlah baris yang dihapus. */
+export function purgeTestEntries(actor: string): Promise<number> {
+  return serialized(async () => {
+    const { entries } = await loadRows();
+    const mine = entries.filter((e) => isTestName(e.name));
+    if (mine.length === 0) return 0;
+    const range = (a: string, b: string, row: number) => `'${TAB.input}'!${a}${row}:${b}${row}`;
+    await getTransport().clearRanges(mine.flatMap((e) => [range("A", "F", e.row), range("H", "J", e.row), range("P", "V", e.row)]));
+    await logAction(actor, "Hapus data uji", "Admin Testing", `${mine.length} pekerjaan`);
+    return mine.length;
+  });
+}
 
 export function kindOf(group: string): EntryKind {
   if (group.startsWith("9")) return "Di luar rencana";
