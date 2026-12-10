@@ -46,25 +46,18 @@ export function KpiCards({
     <>
       <div className="kpis">
         {cards.map((c) => (
-          <div
+          <button
             key={c.key}
+            type="button"
             className={`kpi click${c.warn ? " warn" : ""}`}
-            role="button"
-            tabIndex={0}
             aria-haspopup="dialog"
             aria-label={`${c.n} ${c.l}. Klik untuk melihat rincian.`}
             title="Klik untuk melihat rincian"
             onClick={() => setOpen(c.key)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                setOpen(c.key);
-              }
-            }}
           >
-            <div className="n">{c.n}</div>
-            <div className="l">{c.l}</div>
-          </div>
+            <span className="n">{c.n}</span>
+            <span className="l">{c.l}</span>
+          </button>
         ))}
       </div>
 
