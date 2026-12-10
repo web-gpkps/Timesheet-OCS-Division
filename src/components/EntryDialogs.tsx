@@ -14,6 +14,7 @@ import {
 import type { ProgressUpdate } from "@/domain/progress";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
+import { pastedFile } from "@/lib/paste-file";
 import { scrollToTimerOnPhone } from "@/lib/scroll-timer";
 import { formatClock, formatDateShort } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
@@ -477,7 +478,7 @@ export function EvidenceDialog({
   useEffect(() => {
     if (!entry) return;
     const onPaste = (e: ClipboardEvent) => {
-      const pasted = e.clipboardData?.files?.[0];
+      const pasted = pastedFile(e);
       if (!pasted) return;
       e.preventDefault();
       takeFileRef.current(pasted);

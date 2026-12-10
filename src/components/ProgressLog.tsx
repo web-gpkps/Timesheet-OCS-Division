@@ -13,6 +13,7 @@ import {
 } from "@/domain/progress";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, evidenceKindOf, validateEvidenceMetadata } from "@/domain/evidence-file";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
+import { pastedFile } from "@/lib/paste-file";
 import { formatDateShort } from "@/lib/time";
 import { Dialog } from "./Dialog";
 import { EvidenceDialog } from "./EntryDialogs";
@@ -96,15 +97,19 @@ function ProgressForm({
     if (!withEvidence) return;
     const onPaste = (e: ClipboardEvent) => {
       const el = root.current;
-      const pasted = e.clipboardData?.files?.[0];
-      if (!el || !pasted || pendingRef.current) return;
+      if (!el || pendingRef.current) return;
       const dialog = el.closest("dialog");
       const target = e.target as Node | null;
-      // Di dashboard: fokus di form, di mana pun pada panel Sedang dikerjakan, atau di halaman kosong (body), selama tidak ada jendela terbuka.
-      const panel = !!(target as Element | null)?.closest?.("[aria-label=\"Pekerjaan berjalan\"]");
-      const free = target === document.body || target === document.documentElement;
-      const inside = dialog ? dialog.contains(target) || target === document.body : !document.querySelector("dialog[open]") && (el.contains(target) || panel || free);
+      // Di dalam jendela: di mana pun pada jendela itu. Di dashboard: di mana pun pada halaman selama tidak ada jendela terbuka
+      // (fokus bisa saja tertinggal di kartu rencana, chip, atau tombol lain; dulu hanya form/panel/body yang diterima sehingga
+      // Ctrl+V kadang "macet" sampai kolom diklik). Form progress lain (mis. sedang mengubah update) tidak diganggu.
+      const otherForm = (target as Element | null)?.closest?.(".pform");
+      const inside = dialog
+        ? dialog.contains(target) || target === document.body || target === document.documentElement
+        : !document.querySelector("dialog[open]") && (!otherForm || otherForm === el);
       if (!inside) return;
+      const pasted = pastedFile(e);
+      if (!pasted) return;
       e.preventDefault();
       pickRef.current(pasted);
     };

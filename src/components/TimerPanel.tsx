@@ -5,6 +5,7 @@ import { SelectionLink } from "./SelectionLink";
 import { finishAction, startAction } from "@/app/actions";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, evidenceKindOf, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
+import { pastedFile } from "@/lib/paste-file";
 import { durationHours, formatClock, formatElapsed, formatHours, jakartaNow } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
 import type { ProgressUpdate } from "@/domain/progress";
@@ -111,7 +112,7 @@ export function TimerPanel({
   useEffect(() => {
     if (!finishing) return;
     const onPaste = (e: ClipboardEvent) => {
-      const pasted = e.clipboardData?.files?.[0];
+      const pasted = pastedFile(e);
       if (!pasted) return;
       e.preventDefault();
       pickEvidenceRef.current(pasted);
