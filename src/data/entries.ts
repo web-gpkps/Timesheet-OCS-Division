@@ -492,7 +492,11 @@ export function editEntryText(user: SessionUser, id: string, input: { activity: 
     const entry = findById(entries, id);
     if (!entry) return fail("Pekerjaan tidak ditemukan.");
     if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh mengubah pekerjaan orang lain.");
-    if (entry.activity === input.activity && entry.description === input.description) return { ok: true, value: undefined };
+    if (entry.activity === input.activity && entry.description === input.description) {
+      // Tidak ada perubahan pada pekerjaan; tetap samakan rencana terkait bila sebelumnya tertinggal.
+      await syncTodoText(entry.id, input.activity, input.description);
+      return { ok: true, value: undefined };
+    }
     const cell = (col: string) => `'${TAB.input}'!${col}${entry.row}`;
     await getTransport().writeRanges([
       { range: `${cell("C")}:D${entry.row}`, values: [[input.activity, input.description]] },

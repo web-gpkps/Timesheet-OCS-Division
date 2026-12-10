@@ -102,6 +102,9 @@ export default async function TodayPage() {
         })),
     }));
 
+  // Rencana yang terkait pekerjaan (Berjalan/Selesai) selalu menampilkan judul dan keterangan pekerjaannya yang terbaru,
+  // jadi hasil Edit/Koreksi langsung terlihat di kartu walau baris rencana di Database belum ikut diperbarui.
+  const entryById = new Map(views.map((e) => [e.id, e]));
   const myTodos = todos
     .filter(
       (t) =>
@@ -112,6 +115,10 @@ export default async function TodayPage() {
           // Rencana bertanggal nanti tampil di "Rencana mendatang" supaya bisa dilihat dan dibatalkan.
           (t.date > today && t.status === "Belum")),
     )
+    .map((t) => {
+      const linked = (t.status === "Berjalan" || t.status === "Selesai") && t.entryId ? entryById.get(t.entryId) : undefined;
+      return { ...t, activity: linked?.activity ?? t.activity, description: linked?.description ?? t.description };
+    })
     .map((t) => ({
       id: t.id,
       date: t.date,
