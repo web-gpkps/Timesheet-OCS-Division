@@ -241,7 +241,7 @@ export default async function TodayPage() {
         canEditAll={isAdmin(user.role)}
         editableNames={master.people.filter((p) => p.active && p.role).map((p) => p.name)}
         showPerson={people.length > 1}
-        canSeeTeam={isManagerUser(user)}
+        canSeeTeam={isManagerUser(user) && !user.test /* akun uji: bawaan Seluruh tim (tanpa penugasan sendiri), hanya lihat */}
         canAddAgenda={isAdmin(user.role)}
         people={master.people.filter((p) => p.active).map((p) => p.name)}
       />
