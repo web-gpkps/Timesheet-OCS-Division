@@ -223,6 +223,50 @@ export function groupDetails(
   return out;
 }
 
+/** Satu pekerjaan di balik angka ringkasan (kartu) Laporan Direksi. */
+export interface KpiRow {
+  id: string;
+  date: string;
+  name: string;
+  activity: string;
+  description: string;
+  /** Jam yang dikreditkan; null bila pekerjaan belum punya jam selesai. */
+  hours: number | null;
+  status: string;
+  note: string;
+}
+
+export type KpiKey = "plan" | "adhoc" | "done" | "delayed" | "analyst";
+
+/**
+ * Daftar pekerjaan di balik tiap kartu ringkasan, memakai penyaring yang SAMA dengan `rangeReport`
+ * (jumlah barisnya dan jamnya cocok dengan angka di kartu): rencana kerja dan di luar rencana = jam pegawai laporan,
+ * output selesai = status Selesai pegawai laporan, tertunda = semua pekerjaan Tertunda di rentang, FTE = jam Analyst.
+ */
+export function kpiDetails(
+  entries: readonly EntryView[],
+  people: readonly { name: string }[],
+  from: string,
+  to: string,
+): Record<KpiKey, KpiRow[]> {
+  const names = new Set(people.map((p) => p.name).filter(Boolean));
+  const inRange = entries
+    .filter((e) => e.date >= from && e.date <= to)
+    .sort((a, b) => (a.date === b.date ? (a.startSecs ?? 0) - (b.startSecs ?? 0) : a.date < b.date ? -1 : 1));
+  const row = (e: EntryView): KpiRow => ({
+    id: e.id, date: e.date, name: e.name, activity: e.activity, description: e.description,
+    hours: e.hours, status: e.status, note: e.note,
+  });
+  const pick = (pred: (e: EntryView) => boolean): KpiRow[] => inRange.filter(pred).map(row);
+  return {
+    plan: pick((e) => names.has(e.name) && e.hours !== null && e.kind === "Rencana kerja"),
+    adhoc: pick((e) => names.has(e.name) && e.hours !== null && e.kind === "Di luar rencana"),
+    done: pick((e) => names.has(e.name) && e.status === "Selesai"),
+    delayed: pick((e) => e.status === "Tertunda"),
+    analyst: pick((e) => worked(e) && e.jabatan.includes("Analyst")),
+  };
+}
+
 export function monthReport(
   entries: readonly EntryView[],
   people: readonly Person[],

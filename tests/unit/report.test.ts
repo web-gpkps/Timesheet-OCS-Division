@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dailyGrid, groupDetails, holidaySet, monthReport, networkDays, staffForPeriod, yearGrid } from "../../src/domain/report";
+import { dailyGrid, groupDetails, holidaySet, kpiDetails, monthEnd, monthReport, monthStart, networkDays, staffForPeriod, yearGrid } from "../../src/domain/report";
 import type { EntryView, Holiday, Person } from "../../src/domain/types";
 
 const people: Person[] = [
@@ -139,4 +139,24 @@ test("R03: dailyGrid can skip 'missing' for inactive people without changing the
   assert.deepEqual(next.days.find((d) => d.date === "2027-01-05")!.missing, ["Agatha", "Melisa"]);
   // Hours still count for the leaver.
   assert.equal(next.totals.Budi, 6);
+});
+
+test("kpiDetails: daftar di balik kartu cocok dengan angka kartu (jumlah baris dan jam)", () => {
+  const entries = [
+    entry({ hours: 5, endSecs: 13 * 3600 }),
+    entry({ date: "2027-01-06", hours: 1, group: "9. Di luar rencana kerja", kind: "Di luar rencana" }),
+    entry({ date: "2027-01-07", hours: 6, group: "0. Tidak bekerja", kind: "Tidak bekerja" }),
+    entry({ date: "2027-01-08", name: "Agatha", jabatan: "Customer Service Division Head (OCS)", hours: 3, status: "Tertunda", note: "menunggu IT" }),
+    entry({ date: "2027-02-01", hours: 9 }), // bulan lain
+  ];
+  const groups = ["1. Pengelolaan keluhan & VoC (rutin)", "9. Di luar rencana kerja", "0. Tidak bekerja"];
+  const r = monthReport(entries, people, holidaySet(holidays), {}, groups, "2027-01");
+  const d = kpiDetails(entries, people, monthStart("2027-01"), monthEnd("2027-01"));
+  const sum = (rows: { hours: number | null }[]) => rows.reduce((s, x) => s + (x.hours ?? 0), 0);
+  assert.equal(sum(d.plan), r.total.planned);
+  assert.equal(sum(d.adhoc), r.total.adhoc);
+  assert.equal(d.done.length, r.doneCount);
+  assert.equal(d.delayed.length, r.delayedCount);
+  assert.equal(d.delayed[0]!.note, "menunggu IT");
+  assert.equal(sum(d.analyst), r.analystHours);
 });

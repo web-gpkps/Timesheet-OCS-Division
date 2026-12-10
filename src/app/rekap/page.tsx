@@ -6,7 +6,8 @@ import { RekapFilter } from "@/components/RekapFilter";
 import { readEntries, toViews } from "@/data/entries";
 import { readMaster } from "@/data/master";
 import { GroupHoursTable } from "@/components/GroupHoursTable";
-import { type DayRow, type PeriodPerson, dailyGrid, groupDetails, holidaySet, monthEnd, monthReport, monthStart, staffForPeriod, yearGrid } from "@/domain/report";
+import { KpiCards } from "@/components/KpiCards";
+import { type DayRow, type PeriodPerson, dailyGrid, groupDetails, holidaySet, kpiDetails, monthEnd, monthReport, monthStart, staffForPeriod, yearGrid } from "@/domain/report";
 import { requireManager } from "@/lib/auth";
 import { shortNames } from "@/lib/names";
 import {
@@ -111,13 +112,17 @@ function MonthlyReport({
         )}
       </div>
 
-      <div className="kpis">
-        <div className="kpi"><div className="n">{pct(r.planShare)}</div><div className="l">jam untuk rencana kerja</div></div>
-        <div className="kpi"><div className="n">{pct(r.adhocShare)}</div><div className="l">jam di luar rencana</div></div>
-        <div className="kpi"><div className="n">{r.doneCount}</div><div className="l">output selesai</div></div>
-        <div className={`kpi${r.delayedCount ? " warn" : ""}`}><div className="n">{r.delayedCount}</div><div className="l">pekerjaan tertunda</div></div>
-        <div className="kpi"><div className="n">{r.analystFte === null ? "—" : h(r.analystFte)}</div><div className="l">setara FTE Analyst ({h(r.analystHours)} jam ÷ {r.workdays} hari × 6 jam)</div></div>
-      </div>
+      <KpiCards
+        period={title}
+        details={kpiDetails(views, staff, monthStart(month), monthEnd(month))}
+        cards={[
+          { key: "plan", n: pct(r.planShare), l: "jam untuk rencana kerja", title: "Jam untuk rencana kerja", unit: "jam" },
+          { key: "adhoc", n: pct(r.adhocShare), l: "jam di luar rencana", title: "Jam di luar rencana", unit: "jam" },
+          { key: "done", n: String(r.doneCount), l: "output selesai", title: "Output selesai", unit: "pekerjaan" },
+          { key: "delayed", n: String(r.delayedCount), l: "pekerjaan tertunda", title: "Pekerjaan tertunda", unit: "pekerjaan", warn: r.delayedCount > 0 },
+          { key: "analyst", n: r.analystFte === null ? "—" : h(r.analystFte), l: `setara FTE Analyst (${h(r.analystHours)} jam ÷ ${r.workdays} hari × 6 jam)`, title: "Jam Analyst di balik FTE", unit: "jam" },
+        ]}
+      />
 
       <section className="panel">
         <header><h2>Jam kerja per pegawai</h2></header>
