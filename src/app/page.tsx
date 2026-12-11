@@ -7,6 +7,7 @@ import { readAgenda } from "@/data/jadwal";
 import { readMaster } from "@/data/master";
 import { readRutinDone } from "@/data/rutin";
 import { readTodosAll } from "@/data/todos";
+import { continuations } from "@/domain/continuation";
 import { isTestName, testPerson } from "@/domain/test-account";
 import { canMultiTask, isAdmin, isManagerUser, visiblePeople } from "@/domain/access";
 import { isOpen, monthlySeriesIds, ownedBy, routinePeriod, routinesFor } from "@/domain/jadwal";
@@ -62,27 +63,25 @@ export default async function TodayPage() {
 
   // Pekerjaan Tertunda yang sudah diteruskan tidak ditampilkan lagi sebagai baris sendiri: lanjutannya (berjalan atau selesai)
   // membawa riwayatnya, jadi satu pekerjaan satu baris. Jam keduanya tetap terhitung di laporan.
+  // Hubungan lanjutan memakai id sesi sebelumnya (tetap terbaca walau uraian diubah saat mengakhiri), lihat `domain/continuation`.
+  const continued = continuations(views); // id sesi lama -> id lanjutannya
   const continuedNotes = new Map<string, string[]>();
   const hiddenIds = new Set<string>();
-  for (const t of visibleToday) {
-    if (t.status !== "Tertunda" || t.startSecs === null || t.endSecs === null) continue;
-    const next = visibleToday
-      .filter(
-        (c) =>
-          c.id !== t.id && c.name === t.name && c.date === t.date && c.activity === t.activity &&
-          c.description === t.description && c.startSecs !== null && c.startSecs >= t.endSecs!,
-      )
-      .sort((a, b) => a.startSecs! - b.startSecs!)[0];
-    if (!next) continue;
+  const byId = new Map(visibleToday.map((e) => [e.id, e]));
+  const order = [...visibleToday].sort((a, b) => (a.startSecs ?? 0) - (b.startSecs ?? 0));
+  for (const t of order) {
+    const nextId = continued.get(t.id);
+    if (!nextId || !byId.has(nextId) || t.startSecs === null || t.endSecs === null) continue;
     hiddenIds.add(t.id);
-    const label = `${formatClock(t.startSecs)}–${formatClock(t.endSecs)}${t.hours !== null ? `, ${formatHours(t.realHours ?? t.hours)}` : ""}`;
-    continuedNotes.set(next.id, [...(continuedNotes.get(next.id) ?? []), label]);
+    const label = `${t.status === "Selesai" ? "selesai " : ""}${formatClock(t.startSecs)}–${formatClock(t.endSecs)}${t.hours !== null ? `, ${formatHours(t.realHours ?? t.hours)}` : ""}`;
+    // Sesi yang sendiri hasil lanjutan membawa catatannya ke lanjutan berikutnya (A, A', A'' tetap satu baris).
+    continuedNotes.set(nextId, [...(continuedNotes.get(t.id) ?? []), label, ...(continuedNotes.get(nextId) ?? [])]);
   }
   const todayRows = visibleToday
     .filter((e) => !hiddenIds.has(e.id))
     .map((e) => {
       const notes = continuedNotes.get(e.id);
-      return notes ? { ...toEntryRow(e), continuedNote: `Dilanjutkan dari Tertunda (${notes.join("; ")})` } : toEntryRow(e);
+      return notes ? { ...toEntryRow(e), continuedNote: `Dilanjutkan dari sesi sebelumnya (${notes.join("; ")})` } : toEntryRow(e);
     });
 
   const me = master.people.find((p) => p.name === user.name);
@@ -189,6 +188,11 @@ export default async function TodayPage() {
     if (e.name !== user.name || !e.date) continue;
     const d = byDay.get(e.date) ?? { date: e.date, hours: 0, jobs: 0, done: 0, tertunda: 0 };
     if (e.hours !== null && e.kind !== "Tidak bekerja") d.hours += e.hours;
+    // Sesi yang sudah digantikan lanjutannya tidak dihitung lagi sebagai pekerjaan sendiri (jamnya tetap masuk di atas).
+    if (continued.has(e.id)) {
+      byDay.set(e.date, d);
+      continue;
+    }
     d.jobs += 1;
     if (e.status === "Selesai") d.done += 1;
     if (e.status === "Tertunda") d.tertunda += 1;

@@ -38,6 +38,8 @@ export interface StartInput {
   todoId?: string;
   /** Mulai langsung dari form (bukan dari rencana/agenda/rutin): pekerjaannya ikut tercatat di Rencana Kerja Diluar Agenda. */
   asPlan?: boolean;
+  /** Diisi server saat melanjutkan pekerjaan: id sesi sebelumnya. Tidak pernah dibaca dari isian pengguna. */
+  continuedFrom?: string;
 }
 
 export function validateStart(raw: unknown, activities: readonly Activity[]): Validated<StartInput> {

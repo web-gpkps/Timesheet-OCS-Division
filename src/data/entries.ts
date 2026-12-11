@@ -108,7 +108,8 @@ function toEntry(cells: CellValue[], row: number): Entry | null {
       : "Selesai";
   const startedAt = Date.parse(text(cells[16]));
   const endedAt = Date.parse(text(cells[17]));
-  const source = text(cells[20]);
+  const [rawSource = "", parent = ""] = text(cells[20]).split(">");
+  const source = rawSource.trim();
 
   return {
     id: id || legacyId(row, cells),
@@ -128,6 +129,7 @@ function toEntry(cells: CellValue[], row: number): Entry | null {
     updatedAt: text(cells[18]),
     correctionReason: text(cells[19]),
     source: (["timer", "manual", "koreksi"].includes(source) ? source : "sheet") as EntrySource,
+    continuedFrom: parent.trim(),
     progress: parseProgress(text(cells[21])),
   };
 }
@@ -247,7 +249,8 @@ function entryUpdates(e: Entry, row: number): RangeUpdate[] {
         isoUtc(e.endedAt),
         e.updatedAt,
         e.correctionReason,
-        e.source === "sheet" ? "manual" : e.source,
+        // Tautan lanjutan dititipkan di sel sumber: "timer>idSebelumnya".
+        (e.source === "sheet" ? "manual" : e.source) + (e.continuedFrom ? `>${e.continuedFrom}` : ""),
       ]],
     },
   ];
@@ -326,6 +329,7 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
       updatedAt: stamp(now.epoch),
       correctionReason: "",
       source: "timer",
+      continuedFrom: input.continuedFrom ?? "",
       progress: [],
     };
     await getTransport().writeRanges(entryUpdates(entry, row));
@@ -433,6 +437,7 @@ export function createManualEntry(user: SessionUser, input: EntryInput): Promise
       updatedAt: stamp(),
       correctionReason: input.reason,
       source: "manual",
+      continuedFrom: "",
       progress: [],
     };
     await getTransport().writeRanges(entryUpdates(entry, row));

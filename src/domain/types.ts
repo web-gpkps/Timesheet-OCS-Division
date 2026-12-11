@@ -68,6 +68,8 @@ export interface Entry {
   updatedAt: string;
   correctionReason: string;
   source: EntrySource;
+  /** Id sesi sebelumnya bila baris ini lanjutan ("Teruskan" / "Lanjutkan task"); kosong bila bukan. */
+  continuedFrom: string;
   /** Update progress dari kolom "Detail Progress", berurutan dari yang paling awal. */
   progress: ProgressUpdate[];
 }

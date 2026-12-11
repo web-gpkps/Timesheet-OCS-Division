@@ -162,7 +162,7 @@ export async function continueEntryAction(id: string): Promise<ActionResult> {
     );
     const parsed = validateStart({ activity: entry.activity, description: entry.description, todoId: plan?.id }, master.activities);
     if (!parsed.ok) return parsed;
-    const result = await startEntry(user, parsed.value);
+    const result = await startEntry(user, { ...parsed.value, continuedFrom: entry.id });
     if (!result.ok) return result;
     refresh();
     return { ok: true as const };

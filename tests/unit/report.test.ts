@@ -17,7 +17,7 @@ function entry(over: Partial<EntryView>): EntryView {
   return {
     id: `e${n++}`, row: 5, date: "2027-01-04", name: "Melisa", activity: "A", description: "d",
     startSecs: 8 * 3600, endSecs: 10 * 3600, hours: 2, status: "Selesai", links: [], note: "",
-    startedAt: null, endedAt: null, updatedAt: "", correctionReason: "", source: "timer", progress: [],
+    startedAt: null, endedAt: null, updatedAt: "", correctionReason: "", source: "timer", continuedFrom: "", progress: [],
     jabatan: "Customer Service Analyst", code: "K01", group: "1. Pengelolaan keluhan & VoC (rutin)",
     kind: "Rencana kerja", running: false, ...over,
   };
