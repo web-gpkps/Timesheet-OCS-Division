@@ -23,3 +23,28 @@ export function toEntryRow(e: EntryView) {
     progress: e.progress,
   };
 }
+
+const clock = (secs: number): string => `${String(Math.floor(secs / 3600)).padStart(2, "0")}:${String(Math.floor((secs % 3600) / 60)).padStart(2, "0")}`;
+
+/**
+ * Satu pekerjaan, satu baris: sesi terakhir membawa rincian jam semua sesinya (`sessions`, dari yang terlama) dan `hours` berisi
+ * total lama kerja sesungguhnya (jumlah tiap sesi, jeda antarsesi tidak dihitung). Tanpa sesi sebelumnya, sama dengan `toEntryRow`.
+ * `fmt` memformat jam menjadi teks lama (mis. "1 j 5 mnt"); `dateLabel` memformat tanggal sesi bila beda hari dengan baris ini.
+ */
+export function toMergedRow(
+  e: EntryView,
+  before: readonly EntryView[] | undefined,
+  fmt: (hours: number) => string,
+  dateLabel: (date: string) => string,
+) {
+  const base = toEntryRow(e);
+  if (!before || before.length === 0) return base;
+  const dur = (s: EntryView): number => (s.realHours === undefined ? s.hours : s.realHours) ?? 0;
+  const line = (s: EntryView): string => {
+    const range = `${s.startSecs === null ? "—" : clock(s.startSecs)}–${s.endSecs === null ? "berjalan" : clock(s.endSecs)}`;
+    return `${s.date === e.date ? "" : `${dateLabel(s.date)} `}${range} · ${s.endSecs === null ? "berjalan" : fmt(dur(s))}`;
+  };
+  const all = [...before, e];
+  const total = all.reduce((sum, s) => sum + dur(s), 0);
+  return { ...base, hours: e.running ? null : total, sessions: all.map(line) };
+}

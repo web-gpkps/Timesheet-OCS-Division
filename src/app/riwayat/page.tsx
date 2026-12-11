@@ -6,10 +6,10 @@ import { readEntries, readEntriesAll } from "@/data/entries";
 import { readMaster } from "@/data/master";
 import { canSeeTestData, isAdmin, isManagerUser } from "@/domain/access";
 import { ENTRY_STATUSES } from "@/domain/types";
-import { toEntryRow } from "@/domain/to-row";
+import { toMergedRow } from "@/domain/to-row";
 import { headers } from "next/headers";
 import { requireUser } from "@/lib/auth";
-import { formatHours, isIsoDate } from "@/lib/time";
+import { formatDateShort, formatHours, isIsoDate } from "@/lib/time";
 import { filterHistory } from "./data";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +26,10 @@ export default async function HistoryPage({ searchParams }: { searchParams: Sear
   const onPhone = /Android|iPhone|iPod|Mobile/i.test(head.get("user-agent") ?? "");
   const chosen = Boolean(rawQuery.periode || rawQuery.bulan);
   const query = chosen ? rawQuery : { ...rawQuery, periode: onPhone ? "harian" : "semua" };
-  const { month, person, status, people, rows, today } = filterHistory(user, query, master, entries);
+  const { month, person, status, people, rows, before, today } = filterHistory(user, query, master, entries);
+  // Satu pekerjaan, satu baris: sesi yang sudah dilanjutkan tidak tampil sendiri dan tidak dihitung lagi sebagai Tertunda/Selesai.
+  // Jam kerja tetap dijumlah dari semua sesi (rows), tanpa jeda antarsesi.
+  const shown = rows.filter((e) => !e.superseded);
   // Isian awal menu periode: sama dengan yang dipakai saring, atau bulan ini bila belum memilih.
   const period = {
     periode: (PERIODES as readonly string[]).includes(query.periode ?? "") ? (query.periode as Periode) : ("bulanan" as Periode),
@@ -67,16 +70,16 @@ export default async function HistoryPage({ searchParams }: { searchParams: Sear
 
       <div className="kpis" style={{ marginBottom: 20 }}>
         <div className="kpi"><div className="n">{formatHours(hours)}</div><div className="l">jam kerja tercatat</div></div>
-        <div className="kpi"><div className="n">{rows.length}</div><div className="l">pekerjaan</div></div>
-        <div className="kpi"><div className="n">{rows.filter((e) => e.status === "Selesai").length}</div><div className="l">selesai</div></div>
-        <div className={`kpi${rows.some((e) => e.status === "Tertunda") ? " warn" : ""}`}>
-          <div className="n">{rows.filter((e) => e.status === "Tertunda").length}</div>
+        <div className="kpi"><div className="n">{shown.length}</div><div className="l">pekerjaan</div></div>
+        <div className="kpi"><div className="n">{shown.filter((e) => e.status === "Selesai").length}</div><div className="l">selesai</div></div>
+        <div className={`kpi${shown.some((e) => e.status === "Tertunda") ? " warn" : ""}`}>
+          <div className="n">{shown.filter((e) => e.status === "Tertunda").length}</div>
           <div className="l">tertunda</div>
         </div>
       </div>
 
       <HistoryBoard
-        entries={rows.map(toEntryRow)}
+        entries={shown.map((e) => toMergedRow(e, before.get(e.id), formatHours, formatDateShort))}
         activities={master.activities.map((a) => ({ name: a.name, group: a.group, code: a.code }))}
         today={today}
         viewerName={user.name}

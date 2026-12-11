@@ -42,8 +42,8 @@ export interface EntryRow {
   correctionReason: string;
   updatedAt: string;
   progress: readonly ProgressUpdate[];
-  /** Pekerjaan ini melanjutkan pekerjaan Tertunda yang barisnya disembunyikan di daftar hari ini (agar tidak ganda). */
-  continuedNote?: string;
+  /** Pekerjaan ini melanjutkan sesi sebelumnya: rincian jam tiap sesi (terlama dulu), sesi lama tidak tampil sebagai baris sendiri. */
+  sessions?: readonly string[];
 }
 
 /** "08:30–09:00", or "08:30–berjalan" while the entry is still open. */

@@ -108,7 +108,7 @@ export function rangeReport(
         utilisation: effective === 0 ? null : recorded / effective,
         planned: sum((e) => e.kind === "Rencana kerja"),
         adhoc: sum((e) => e.kind === "Di luar rencana"),
-        done: own.filter((e) => e.status === "Selesai").length,
+        done: own.filter((e) => e.status === "Selesai" && !e.superseded).length,
       };
     });
 
@@ -158,7 +158,7 @@ export function rangeReport(
     planShare: total.recorded === 0 ? null : total.planned / total.recorded,
     adhocShare: total.recorded === 0 ? null : total.adhoc / total.recorded,
     doneCount: total.done,
-    delayedCount: inMonth.filter((e) => e.status === "Tertunda").length,
+    delayedCount: inMonth.filter((e) => e.status === "Tertunda" && !e.superseded).length,
     analystHours,
     analystFte: workdays === 0 ? null : analystHours / (workdays * 6),
     groups: groupRows,
@@ -261,8 +261,8 @@ export function kpiDetails(
   return {
     plan: pick((e) => names.has(e.name) && e.hours !== null && e.kind === "Rencana kerja"),
     adhoc: pick((e) => names.has(e.name) && e.hours !== null && e.kind === "Di luar rencana"),
-    done: pick((e) => names.has(e.name) && e.status === "Selesai"),
-    delayed: pick((e) => e.status === "Tertunda"),
+    done: pick((e) => names.has(e.name) && e.status === "Selesai" && !e.superseded),
+    delayed: pick((e) => e.status === "Tertunda" && !e.superseded),
     analyst: pick((e) => worked(e) && e.jabatan.includes("Analyst")),
   };
 }

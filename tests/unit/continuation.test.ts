@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { continuations, type SessionLike } from "../../src/domain/continuation";
+import { continuations, sessionChains, type SessionLike } from "../../src/domain/continuation";
 
 const h = (n: number) => n * 3600;
 let n = 0;
@@ -37,14 +37,36 @@ describe("continuations", () => {
     assert.equal(continuations([a, a2]).get("a"), "a2");
   });
 
-  it("tautan ke hari atau orang lain diabaikan, dan sesi yang masih berjalan tidak digantikan", () => {
+  it("tautan boleh melintasi hari, tetapi tidak ke orang lain, dan sesi yang masih berjalan tidak digantikan", () => {
     const old = s({ id: "old", date: "2026-12-10", status: "Tertunda" });
     const other = s({ id: "x", name: "Safitri", status: "Tertunda" });
     const running = s({ id: "run", endSecs: null, status: "Proses" });
     const cont = s({ id: "c1", startSecs: h(12), endSecs: null, continuedFrom: "old" });
     const cont2 = s({ id: "c2", startSecs: h(13), endSecs: null, continuedFrom: "x" });
     const cont3 = s({ id: "c3", startSecs: h(14), endSecs: null, continuedFrom: "run" });
-    assert.equal(continuations([old, other, running, cont, cont2, cont3]).size, 0);
+    const map = continuations([old, other, running, cont, cont2, cont3]);
+    assert.equal(map.get("old"), "c1");
+    assert.equal(map.size, 1);
+  });
+
+  it("data lama: Tertunda kemarin disusul pekerjaan dengan uraian sama persis hari ini dianggap dilanjutkan", () => {
+    const old = s({ id: "old", date: "2026-12-10", status: "Tertunda" });
+    const today = s({ id: "t", date: "2026-12-11", startSecs: h(9), endSecs: h(10) });
+    assert.equal(continuations([old, today]).get("old"), "t");
+    // Uraian yang hanya mirip tidak ditebak lintas hari.
+    const similar = s({ id: "sim", date: "2026-12-11", description: "Tugas A lengkap", startSecs: h(9), endSecs: h(10) });
+    assert.equal(continuations([old, similar]).size, 0);
+  });
+
+  it("sessionChains: sesi terakhir membawa sesi-sesi sebelumnya (terlama dulu), sesi lama dinyatakan digantikan", () => {
+    const a = s({ id: "a", status: "Tertunda", startSecs: h(8), endSecs: h(9) });
+    const a2 = s({ id: "a2", status: "Tertunda", startSecs: h(10), endSecs: h(11), continuedFrom: "a" });
+    const a3 = s({ id: "a3", startSecs: h(12), endSecs: h(13), continuedFrom: "a2" });
+    const other = s({ id: "o", description: "Lain", startSecs: h(14), endSecs: h(15) });
+    const { superseded, before } = sessionChains([a, a2, a3, other]);
+    assert.deepEqual([...superseded].sort(), ["a", "a2"]);
+    assert.deepEqual(before.get("a3")?.map((e) => e.id), ["a", "a2"]);
+    assert.equal(before.has("o"), false);
   });
 
   it("data lama tanpa tautan: Tertunda disusul sesi dengan uraian yang sama disatukan", () => {

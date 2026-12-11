@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dailyGrid, groupDetails, holidaySet, kpiDetails, monthEnd, monthReport, monthStart, networkDays, staffForPeriod, yearGrid } from "../../src/domain/report";
+import { dailyGrid, groupDetails, holidaySet, kpiDetails, monthEnd, monthReport, monthStart, networkDays, rangeReport, staffForPeriod, yearGrid } from "../../src/domain/report";
 import type { EntryView, Holiday, Person } from "../../src/domain/types";
 
 const people: Person[] = [
@@ -22,6 +22,19 @@ function entry(over: Partial<EntryView>): EntryView {
     kind: "Rencana kerja", running: false, ...over,
   };
 }
+
+test("pekerjaan Tertunda yang sudah dilanjutkan tidak dihitung tertunda atau output ganda; jamnya tetap dihitung", () => {
+  const first = entry({ id: "p1", status: "Tertunda", hours: 2, superseded: true });
+  const last = entry({ id: "p2", status: "Selesai", hours: 3, continuedFrom: "p1" });
+  const stillPaused = entry({ id: "q1", status: "Tertunda", hours: 1, description: "lain" });
+  const r = rangeReport([first, last, stillPaused], people, new Set(), {}, [], "2027-01-04", "2027-01-04");
+  assert.equal(r.delayedCount, 1); // hanya yang benar-benar masih ditunda
+  assert.equal(r.doneCount, 1);
+  assert.equal(r.total.recorded, 6); // 2 + 3 + 1 jam
+  const k = kpiDetails([first, last, stillPaused], people, "2027-01-04", "2027-01-04");
+  assert.deepEqual(k.delayed.map((x) => x.id), ["q1"]);
+  assert.deepEqual(k.done.map((x) => x.id), ["p2"]);
+});
 
 test("Jan 2027 has 19 working days with the two holidays removed (matches the workbook)", () => {
   assert.equal(networkDays("2027-01-01", "2027-01-31", holidaySet(holidays)), 19);

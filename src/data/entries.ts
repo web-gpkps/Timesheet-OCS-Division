@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { cache } from "react";
 import { canEditEntryOf, canMultiTask, isAdmin } from "@/domain/access";
 import { checkEntryTiming, findClash, findRunning, slotLabel } from "@/domain/entry-rules";
+import { continuations } from "@/domain/continuation";
 import { creditOverlap } from "@/domain/overlap";
 import { isTestName } from "@/domain/test-account";
 import { checkEvidenceLink, linkCellError, splitLinks, viewOnlyLink } from "@/domain/evidence-file";
@@ -182,6 +183,7 @@ export function toViews(
   const byName = new Map(people.map((p) => [p.name, p]));
   const byActivity = new Map(activities.map((a) => [a.name, a]));
   const credit = creditOverlap(entries);
+  const replaced = continuations(entries);
   return entries.map((e) => {
     const activity = byActivity.get(e.activity);
     const group = activity?.group ?? "";
@@ -194,6 +196,7 @@ export function toViews(
       group,
       kind: kindOf(group),
       running: e.startSecs !== null && e.endSecs === null && e.status === "Proses",
+      superseded: replaced.has(e.id),
     };
   });
 }
@@ -305,6 +308,21 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
     const row = firstFreeRow(rows);
     if (row === null) return fail("Input Harian di Database penuh (3.000 baris). Hubungi admin.");
 
+    // Mulai dari rencana lanjutan (bukan tombol Teruskan): pekerjaan Tertunda milik sendiri dengan kegiatan dan uraian yang sama persis
+    // dan belum punya lanjutan dianggap sesi sebelumnya, supaya yang Tertunda tidak terus terhitung Tertunda setelah dikerjakan lagi.
+    let parent = input.continuedFrom ?? "";
+    if (!parent) {
+      const taken = new Set(entries.map((e) => e.continuedFrom).filter(Boolean));
+      parent =
+        entries
+          .filter(
+            (e) =>
+              e.name === user.name && e.status === "Tertunda" && e.endSecs !== null && e.activity === input.activity &&
+              e.description === input.description && !taken.has(e.id),
+          )
+          .sort((a, b) => b.date.localeCompare(a.date) || (b.startSecs ?? 0) - (a.startSecs ?? 0))[0]?.id ?? "";
+    }
+
     const now = jakartaNow();
     const clash = multi ? undefined : findClash(entries, { name: user.name, date: now.date, start: now.secs, end: null }, now);
     if (clash) {
@@ -329,7 +347,7 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
       updatedAt: stamp(now.epoch),
       correctionReason: "",
       source: "timer",
-      continuedFrom: input.continuedFrom ?? "",
+      continuedFrom: parent,
       progress: [],
     };
     await getTransport().writeRanges(entryUpdates(entry, row));

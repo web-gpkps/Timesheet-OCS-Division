@@ -158,7 +158,14 @@ export function EntriesTable({
                 >
                   {showDate && <td data-label="Tanggal">{formatDateShort(e.date)}</td>}
                   {showPerson && <td data-label="Nama">{e.name}</td>}
-                  <td data-label="Jam" className="tnum">{entryTimeRange(e)}</td>
+                  <td data-label="Jam" className="tnum">
+                    {e.sessions ? (
+                      <>
+                        {e.sessions.map((s, i) => <div key={i}>{s}</div>)}
+                        <div className="sub">Total {e.hours === null ? "berjalan" : formatHours(e.hours)}</div>
+                      </>
+                    ) : entryTimeRange(e)}
+                  </td>
                   <td data-label="Pekerjaan" className="clip">
                     <b style={{ fontWeight: 600 }}>{e.activity}</b>
                     <div>
@@ -175,7 +182,6 @@ export function EntriesTable({
                       )}
                     </div>
                     <ProgressMini items={e.progress} done={e.status === "Selesai"} />
-                    {e.continuedNote && <div className="sub">{e.continuedNote}</div>}
                     {e.note && <div className="sub">Catatan: {e.note}</div>}
                     {e.source === "koreksi" && (
                       <div className="sub" title={e.updatedAt}>Dikoreksi: {e.correctionReason}</div>

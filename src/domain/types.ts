@@ -86,6 +86,8 @@ export interface EntryView extends Entry {
   group: string;
   kind: EntryKind;
   running: boolean;
+  /** Sesi ini sudah punya lanjutan (lihat `domain/continuation`): tidak dihitung sebagai pekerjaan sendiri, jamnya tetap dihitung. */
+  superseded?: boolean;
 }
 
 export type TodoStatus = "Belum" | "Berjalan" | "Selesai" | "Batal";

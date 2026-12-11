@@ -7,14 +7,14 @@ import { readAgenda } from "@/data/jadwal";
 import { readMaster } from "@/data/master";
 import { readRutinDone } from "@/data/rutin";
 import { readTodosAll } from "@/data/todos";
-import { continuations } from "@/domain/continuation";
+import { sessionChains } from "@/domain/continuation";
 import { isTestName, testPerson } from "@/domain/test-account";
 import { canMultiTask, isAdmin, isManagerUser, visiblePeople } from "@/domain/access";
 import { isOpen, monthlySeriesIds, ownedBy, routinePeriod, routinesFor } from "@/domain/jadwal";
-import { toEntryRow } from "@/domain/to-row";
+import { toMergedRow } from "@/domain/to-row";
 import type { EntryView } from "@/domain/types";
 import { requireUser } from "@/lib/auth";
-import { formatClock, formatDateLong, formatHours, jakartaNow } from "@/lib/time";
+import { formatDateLong, formatDateShort, formatHours, jakartaNow } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 // `template` di layout tidak berlaku untuk halaman di segmen yang sama dengan layout itu.
@@ -61,28 +61,13 @@ export default async function TodayPage() {
   for (const r of runningAll) if (r.date !== today) visibleToday.push(r);
   visibleToday.sort(byStart);
 
-  // Pekerjaan Tertunda yang sudah diteruskan tidak ditampilkan lagi sebagai baris sendiri: lanjutannya (berjalan atau selesai)
-  // membawa riwayatnya, jadi satu pekerjaan satu baris. Jam keduanya tetap terhitung di laporan.
-  // Hubungan lanjutan memakai id sesi sebelumnya (tetap terbaca walau uraian diubah saat mengakhiri), lihat `domain/continuation`.
-  const continued = continuations(views); // id sesi lama -> id lanjutannya
-  const continuedNotes = new Map<string, string[]>();
-  const hiddenIds = new Set<string>();
-  const byId = new Map(visibleToday.map((e) => [e.id, e]));
-  const order = [...visibleToday].sort((a, b) => (a.startSecs ?? 0) - (b.startSecs ?? 0));
-  for (const t of order) {
-    const nextId = continued.get(t.id);
-    if (!nextId || !byId.has(nextId) || t.startSecs === null || t.endSecs === null) continue;
-    hiddenIds.add(t.id);
-    const label = `${t.status === "Selesai" ? "selesai " : ""}${formatClock(t.startSecs)}–${formatClock(t.endSecs)}${t.hours !== null ? `, ${formatHours(t.realHours ?? t.hours)}` : ""}`;
-    // Sesi yang sendiri hasil lanjutan membawa catatannya ke lanjutan berikutnya (A, A', A'' tetap satu baris).
-    continuedNotes.set(nextId, [...(continuedNotes.get(t.id) ?? []), label, ...(continuedNotes.get(nextId) ?? [])]);
-  }
+  // Satu pekerjaan, satu baris: sesi yang sudah punya lanjutan (Tertunda lalu Teruskan, atau Lanjutkan task) tidak tampil sebagai baris
+  // sendiri; sesi terakhir membawa rincian jam semua sesinya dan total lama kerjanya. Tautannya memakai id sesi sebelumnya, jadi tetap
+  // terbaca walau uraian diubah saat mengakhiri (lihat `domain/continuation`). Jam semua sesi tetap terhitung di laporan.
+  const { before: chainBefore } = sessionChains(views);
   const todayRows = visibleToday
-    .filter((e) => !hiddenIds.has(e.id))
-    .map((e) => {
-      const notes = continuedNotes.get(e.id);
-      return notes ? { ...toEntryRow(e), continuedNote: `Dilanjutkan dari sesi sebelumnya (${notes.join("; ")})` } : toEntryRow(e);
-    });
+    .filter((e) => !e.superseded)
+    .map((e) => toMergedRow(e, chainBefore.get(e.id), formatHours, formatDateShort));
 
   const me = master.people.find((p) => p.name === user.name);
   const target = me?.hoursPerDay ?? 6;
@@ -134,7 +119,7 @@ export default async function TodayPage() {
       // Rencana yang pekerjaannya pernah diputuskan Tertunda ditandai menonjol sampai diselesaikan.
       // Begitu rencananya dilanjutkan (status Berjalan), tanda Tertunda hilang dan cukup tampil Berjalan.
       tertunda: t.status !== "Berjalan" && views.some(
-        (e) => e.name === user.name && e.status === "Tertunda" && e.activity === t.activity && e.description === t.description,
+        (e) => e.name === user.name && e.status === "Tertunda" && !e.superseded && e.activity === t.activity && e.description === t.description,
       ),
     }));
 
@@ -189,7 +174,7 @@ export default async function TodayPage() {
     const d = byDay.get(e.date) ?? { date: e.date, hours: 0, jobs: 0, done: 0, tertunda: 0 };
     if (e.hours !== null && e.kind !== "Tidak bekerja") d.hours += e.hours;
     // Sesi yang sudah digantikan lanjutannya tidak dihitung lagi sebagai pekerjaan sendiri (jamnya tetap masuk di atas).
-    if (continued.has(e.id)) {
+    if (e.superseded) {
       byDay.set(e.date, d);
       continue;
     }
