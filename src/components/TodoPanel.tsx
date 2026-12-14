@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { addTodoAction, cancelTodoAction, startAction } from "@/app/actions";
+import { addAndStartTodoAction, addTodoAction, cancelTodoAction, startAction } from "@/app/actions";
 import { MAX_PLAN_DAYS_AHEAD } from "@/domain/validate";
 import { addDays, formatDateShort } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
@@ -271,11 +271,14 @@ export function AddTodoDialog({
   onClose,
   activities,
   today,
+  busy = false,
 }: {
   open: boolean;
   onClose: () => void;
   activities: readonly ActivityOption[];
   today: string;
+  /** Sudah ada pekerjaan berjalan (akun satu tugas): Mulai ditahan sampai yang berjalan diakhiri. */
+  busy?: boolean;
 }) {
   const add = useRunner();
   const [activity, setActivity] = useState("");
@@ -320,6 +323,20 @@ export function AddTodoDialog({
             }
           >
             {add.pending ? "Menyimpan…" : "Simpan rencana"}
+          </button>
+          <button
+            className="btn go mulai"
+            disabled={add.pending || busy || forDate !== today}
+            title={busy ? "Akhiri dulu pekerjaan yang sedang berjalan" : forDate !== today ? "Mulai hanya untuk rencana hari ini" : undefined}
+            onClick={() =>
+              add.run(
+                () => addAndStartTodoAction(payload),
+                () => { setActivity(""); setDescription(""); setTitle(""); onClose(); scrollToTimerOnPhone(); },
+                { success: "Rencana tersimpan dan pekerjaan dimulai.", refreshOnError: true, refresh: false },
+              )
+            }
+          >
+            {add.pending ? "Memulai…" : "Mulai"}
           </button>
         </>
       }

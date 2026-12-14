@@ -186,7 +186,7 @@ export function TimerPanel({
       <div className="plan-list">{planList}</div>
     </div>
   );
-  const addDialog = <AddTodoDialog open={addOpen} onClose={() => setAddOpen(false)} activities={activities} today={today} />;
+  const addDialog = <AddTodoDialog open={addOpen} onClose={() => setAddOpen(false)} activities={activities} today={today} busy={running !== null && !multi} />;
 
   const startDeck = (parallel: boolean, withPlan = true) => (
     <section className={parallel ? "deck start-more" : "deck"} aria-label={parallel ? "Mulai pekerjaan lain" : "Mulai pekerjaan"}>

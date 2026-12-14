@@ -316,6 +316,30 @@ export async function addTodoAction(raw: unknown): Promise<ActionResult> {
   });
 }
 
+/**
+ * "Mulai" di dialog Tambah rencana: rencana disimpan lalu langsung dijalankan (timer berjalan, rencana berstatus Berjalan).
+ * Hanya untuk rencana hari ini. Bila timer gagal dimulai (mis. masih ada pekerjaan berjalan), rencananya tetap tersimpan.
+ */
+export async function addAndStartTodoAction(raw: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  return guarded(async () => {
+    const master = await readMaster();
+    const today = todayJakarta();
+    const parsed = validateTodo(raw, master.activities, today);
+    if (!parsed.ok) return parsed;
+    if (parsed.value.date !== today) return failure("Mulai hanya untuk rencana hari ini. Ubah tanggal ke hari ini, atau pilih Simpan rencana.", "date");
+    const created = await createTodo(user, parsed.value);
+    const start = validateStart({ activity: parsed.value.activity, description: parsed.value.description, todoId: created.id }, master.activities);
+    const result = start.ok ? await startEntry(user, start.value) : start;
+    refresh();
+    if (!result.ok) {
+      const why = Object.values(result.errors)[0] ?? "Pekerjaan belum bisa dimulai.";
+      return failure(`Rencana sudah tersimpan, tetapi belum dimulai: ${why}`);
+    }
+    return { ok: true as const };
+  });
+}
+
 export async function cancelTodoAction(id: string): Promise<ActionResult> {
   const user = await requireUser();
   if (typeof id !== "string") return failure("Data tidak valid.");
