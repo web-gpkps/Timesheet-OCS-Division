@@ -264,7 +264,7 @@ export function EntriesTable({
         today={today}
         peopleChoices={canEditAll ? editableNames : []}
         defaultName={viewerName}
-        canContinue={(() => { const e = byId(editingId); return !!e && !!allowContinue && e.status === "Selesai" && e.name === viewerName && e.endSecs !== null; })()}
+        canContinue={(() => { const e = byId(editingId); return !!e && !!allowContinue && (e.status === "Selesai" || e.status === "Tertunda") && e.name === viewerName && e.endSecs !== null; })()}
       />
       <ProgressDialog
         entry={byId(progressId)}

@@ -66,6 +66,7 @@ export function HistoryBoard({
           editableNames={editableNames}
           showPerson
           showDate
+          allowContinue
           emptyTitle="Tidak ada pekerjaan untuk filter ini."
           emptyHint="Ubah periode, nama, atau status di atas."
         />

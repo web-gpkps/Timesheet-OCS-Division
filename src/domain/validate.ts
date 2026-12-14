@@ -154,7 +154,6 @@ export function validateEntry(
 
   const note = str(raw.note);
   if (note.length > MAX_NOTE) errors.note = `Catatan maksimal ${MAX_NOTE} karakter.`;
-  else if (status === "Tertunda" && !note) errors.note = "Tulis kendala yang membuat pekerjaan tertunda.";
   const reason = str(raw.reason);
   if (!reason) errors.reason = "Alasan wajib diisi agar perubahan bisa dipertanggungjawabkan.";
   else if (reason.length > MAX_REASON) errors.reason = `Alasan maksimal ${MAX_REASON} karakter.`;

@@ -94,7 +94,7 @@ export function EntryEditor({
   /** Managers may record work for someone else. Empty for everybody else. */
   peopleChoices: readonly string[];
   defaultName: string;
-  /** Pekerjaan Selesai milik sendiri: tampilkan pilihan Lanjutkan task (membuka timer baru untuk pekerjaan yang sama). */
+  /** Pekerjaan Selesai atau Tertunda milik sendiri bisa dilanjutkan dengan timer baru. */
   canContinue?: boolean;
 }) {
   const { pending, errors, run, clear } = useRunner();
@@ -195,7 +195,7 @@ export function EntryEditor({
                 )
               }
             >
-              {cont.pending ? "Membuka timer…" : "Lanjutkan task"}
+              {cont.pending ? "Membuka timer…" : entry.status === "Tertunda" ? "Teruskan" : "Lanjutkan task"}
             </button>
           )}
           <button className="btn" onClick={onClose} disabled={pending}>Batal</button>
@@ -253,7 +253,7 @@ export function EntryEditor({
             </select>
           </Field>
         </div>
-        <Field label={status === "Tertunda" ? "Kendala (wajib)" : "Catatan (opsional; wajib bila Tertunda)"} error={errors.note}>
+        <Field label={status === "Tertunda" ? "Kendala (opsional)" : "Catatan (opsional)"} error={errors.note}>
           <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
         </Field>
         <Field
@@ -266,7 +266,7 @@ export function EntryEditor({
         {errors.form && <p className="err" role="alert" data-form-error>{errors.form}</p>}
         {entry && canContinue && (
           <p className="note" style={{ marginTop: 10 }}>
-            Lanjutkan task membuka timer baru untuk pekerjaan ini (kegiatan dan uraian sama). Isian koreksi di atas tidak ikut disimpan.
+            {entry.status === "Tertunda" ? "Teruskan" : "Lanjutkan task"} membuka timer baru untuk pekerjaan ini (kegiatan dan uraian sama). Isian koreksi di atas tidak ikut disimpan.
           </p>
         )}
         {cont.errors.form && <p className="err" role="alert">{cont.errors.form}</p>}

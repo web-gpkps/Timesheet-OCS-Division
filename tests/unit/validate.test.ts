@@ -202,9 +202,11 @@ test("R14: an end before the start is read as past midnight, and an over-long on
   assert.equal(plain.ok === false && /tengah malam/.test(plain.errors.end!), false);
 });
 
-test("R38: a Tertunda correction needs the obstacle note, like finishing does", () => {
+test("R38: Tertunda corrections and manual entries allow an empty obstacle note and require a reason", () => {
   const r = validateEntry({ ...valid, status: "Tertunda", note: "" }, activities, "2027-01-04");
-  assert.equal(r.ok === false && !!r.errors.note, true);
+  assert.equal(r.ok, true);
+  const missingReason = validateEntry({ ...valid, status: "Tertunda", note: "", reason: " " }, activities, "2027-01-04");
+  assert.equal(missingReason.ok === false && !!missingReason.errors.reason, true);
   assert.equal(validateEntry({ ...valid, status: "Tertunda", note: "Menunggu data" }, activities, "2027-01-04").ok, true);
   assert.equal(validateEntry({ ...valid, status: "Selesai", note: "" }, activities, "2027-01-04").ok, true);
 });
