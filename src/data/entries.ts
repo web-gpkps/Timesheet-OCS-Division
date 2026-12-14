@@ -2,8 +2,8 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 import { cache } from "react";
-import { canEditEntryOf, canMultiTask, isAdmin } from "@/domain/access";
-import { checkEntryTiming, findClash, findRunning, slotLabel } from "@/domain/entry-rules";
+import { canEditEntryOf, isAdmin } from "@/domain/access";
+import { checkEntryTiming } from "@/domain/entry-rules";
 import { continuations } from "@/domain/continuation";
 import { creditOverlap } from "@/domain/overlap";
 import { isTestName } from "@/domain/test-account";
@@ -290,14 +290,6 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
   return serialized(async () => {
     const todos = input.todoId || input.asPlan ? loadTodosEarly() : undefined; // sama tick dengan baca entri: satu batchGet
     const { rows, entries } = await loadRows();
-    // Akun multi task boleh menjalankan beberapa pekerjaan sekaligus; yang lain hanya satu.
-    const multi = canMultiTask(user.name);
-    const running = multi ? undefined : findRunning(entries, user.name);
-    if (running) {
-      return fail(
-        `Masih ada pekerjaan berjalan: “${running.activity}”. Selesaikan dulu sebelum memulai yang baru.`,
-      );
-    }
     // Pekerjaan yang sama (kegiatan dan uraian sama) tidak boleh berjalan dua kali: mencegah data ganda dan status yang tidak sinkron
     // (satu selesai, salinannya masih berjalan) saat Mulai atau Lanjutkan task ditekan berulang.
     const twin = entries.find(
@@ -324,10 +316,6 @@ export function startEntry(user: SessionUser, input: StartInput): Promise<Result
     }
 
     const now = jakartaNow();
-    const clash = multi ? undefined : findClash(entries, { name: user.name, date: now.date, start: now.secs, end: null }, now);
-    if (clash) {
-      return fail(`Waktu sekarang bertabrakan dengan “${clash.activity}” (${slotLabel(clash, now.date)}).`);
-    }
 
     const entry: Entry = {
       id: newId(),
@@ -418,22 +406,13 @@ export function finishEntry(user: SessionUser, id: string, input: FinishInput): 
 export function createManualEntry(user: SessionUser, input: EntryInput): Promise<Result<string>> {
   return serialized(async () => {
     const owner = isAdmin(user.role) && input.name ? input.name : user.name;
-    const { rows, entries } = await loadRows();
+    const { rows } = await loadRows();
     const master = await readMaster();
     if (!master.people.some((p) => p.name === owner)) return fail("Pegawai tidak dikenal.", "name");
 
     const now = jakartaNow();
     const late = checkEntryTiming(input, now);
     if (late) return fail(late.message, late.field);
-    const multi = canMultiTask(owner);
-    const clash = multi ? undefined : findClash(entries, { name: owner, date: input.date, start: input.start, end: input.end }, now);
-    if (clash) {
-      return fail(
-        `Bertabrakan dengan “${clash.activity}” (${slotLabel(clash, input.date)}). Satu orang tidak bisa mengerjakan dua hal di jam yang sama.`,
-        "start",
-      );
-    }
-    if (!multi && input.end === null && findRunning(entries, owner)) return fail("Sudah ada pekerjaan berjalan.", "status");
     const row = firstFreeRow(rows);
     if (row === null) return fail("Input Harian di Database penuh (3.000 baris). Hubungi admin.");
 
@@ -475,17 +454,6 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
     const now = jakartaNow();
     const late = checkEntryTiming(input, now);
     if (late) return fail(late.message, late.field);
-    const multi = canMultiTask(entry.name);
-    const clash = multi
-      ? undefined
-      : findClash(entries, { id: entry.id, name: entry.name, date: input.date, start: input.start, end: input.end }, now);
-    if (clash) {
-      return fail(`Bertabrakan dengan “${clash.activity}” (${slotLabel(clash, input.date)}).`, "start");
-    }
-    // Reopening or keeping a task as Proses must not leave the owner with two running at once (kecuali akun multi task).
-    if (!multi && input.end === null && findRunning(entries, entry.name, entry.id)) {
-      return fail("Sudah ada pekerjaan berjalan.", "status");
-    }
     const before = `${entry.date} ${entry.startSecs === null ? "?" : clockLabel(entry.startSecs)}–${entry.endSecs === null ? "…" : clockLabel(entry.endSecs)} ${entry.status} “${entry.activity}” “${entry.description}”`;
     const updated: Entry = {
       ...entry,

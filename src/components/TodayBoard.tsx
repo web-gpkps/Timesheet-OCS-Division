@@ -34,7 +34,6 @@ function urutkan<T extends { running: boolean; startSecs: number | null; endSecs
 /** The working surface of "Hari ini": clock, day ribbon, plan, and the day's entries. */
 export function TodayBoard({
   runnings,
-  multi,
   activities,
   todos,
   agenda,
@@ -53,10 +52,8 @@ export function TodayBoard({
   canAddAgenda,
   people,
 }: {
-  /** Semua pekerjaan berjalan milik sendiri (akun multi task bisa lebih dari satu), yang paling baru di akhir. */
+  /** Semua pekerjaan berjalan milik sendiri, yang paling baru di akhir. */
   runnings: readonly RunningInfo[];
-  /** Akun ini boleh menjalankan beberapa pekerjaan sekaligus. */
-  multi: boolean;
   activities: readonly ActivityOption[];
   todos: readonly TodoItem[];
   agenda: readonly AgendaItem[];
@@ -95,15 +92,12 @@ export function TodayBoard({
     seen.current = ids;
     if (fresh.length > 0) setSelectedId(fresh[fresh.length - 1]!.id);
   }, [runnings]);
-  // Satu pekerjaan berjalan menahan Mulai kecuali akun multi task.
-  const busy = runnings.length > 0 && !multi;
 
   const timer = (
     <TimerPanel
       running={selected}
       runnings={runnings}
-      multi={multi}
-      onSelect={multi ? setSelectedId : undefined}
+      onSelect={setSelectedId}
       activities={activities}
       serverEpoch={serverEpoch}
       today={today}
@@ -127,9 +121,8 @@ export function TodayBoard({
     <div className="stack">
       <DayWatch serverEpoch={serverEpoch} today={today} />
       {/* Di HP garis waktu disembunyikan dulu (tombol Lihat); di layar lebar selalu tampil. */}
-      {(multi && runnings.length > 0) || waitingTodos(todos).length > 0 ? (
+      {runnings.length > 0 || waitingTodos(todos).length > 0 ? (
         <>
-          {/* Akun multi task yang sedang bekerja, atau akun mana pun yang sudah punya rencana: panel hijau mendatar (Sedang dikerjakan / Mulai di kiri, rencana di kanan); garis waktu di kiri bawahnya, Ringkasan Anda di kanannya. */}
           {timer}
           <div className="cols even eq">
             {timeline}
@@ -146,7 +139,7 @@ export function TodayBoard({
         </div>
       )}
 
-      <AgendaPanel agenda={agenda} routines={routines} routineHistory={routineHistory} today={today} busy={busy} scope={scope} onScopeChange={setScope} canAdd={canAddAgenda} activities={activities} people={people} meName={viewerName} />
+      <AgendaPanel agenda={agenda} routines={routines} routineHistory={routineHistory} today={today} scope={scope} onScopeChange={setScope} canAdd={canAddAgenda} activities={activities} people={people} meName={viewerName} />
 
       <section className="panel" aria-label="Pekerjaan hari ini">
         <header>
@@ -180,9 +173,8 @@ export function TodayBoard({
             requestEdit={requestEdit}
             onFinish={(id) => { setSelectedId(id); setFinishRequest({ nonce: Date.now() }); }}
             allowContinue
-            busy={busy}
             selectedId={selected?.id ?? null}
-            onSelectRunning={multi ? setSelectedId : undefined}
+            onSelectRunning={setSelectedId}
           />
         </div>
       </section>

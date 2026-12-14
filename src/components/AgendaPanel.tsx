@@ -84,7 +84,6 @@ export function AgendaPanel({
   routines,
   routineHistory,
   today,
-  busy,
   scope,
   onScopeChange,
   canAdd = false,
@@ -96,8 +95,6 @@ export function AgendaPanel({
   routines: readonly Routine[];
   routineHistory: readonly RoutineHistoryItem[];
   today: string;
-  /** Sudah ada pekerjaan berjalan, jadi Mulai ditahan. */
-  busy: boolean;
   /** Cakupan dikendalikan induk (TodayBoard) supaya Agenda kerja dan Pekerjaan hari ini memakai pilihan yang sama. */
   scope: Scope;
   onScopeChange: (s: Scope) => void;
@@ -229,8 +226,8 @@ export function AgendaPanel({
           {a.status !== "Selesai" && (
             <button
               className="btn small go mulai"
-              disabled={busy || act.pending}
-              title={busy ? "Selesaikan pekerjaan yang sedang berjalan dulu" : "Buka timer untuk agenda ini"}
+              disabled={act.pending}
+              title="Buka timer untuk agenda ini"
               onClick={() => run(a.id, () => agendaStartAction(a.id), scrollToTimerOnPhone)}
             >
               Mulai
@@ -404,8 +401,7 @@ export function AgendaPanel({
                   ) : (
                     <button
                       className="btn small go mulai"
-                      disabled={busy || act.pending}
-                      title={busy ? "Selesaikan pekerjaan yang sedang berjalan dulu" : undefined}
+                      disabled={act.pending}
                       onClick={() => {
                         setActingId(r.name);
                         act.run(() => startAction({ activity: r.name, description: r.description }), scrollToTimerOnPhone);

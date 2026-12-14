@@ -85,7 +85,6 @@ export function EntryEditor({
   peopleChoices,
   defaultName,
   canContinue = false,
-  continueBlocked = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -97,8 +96,6 @@ export function EntryEditor({
   defaultName: string;
   /** Pekerjaan Selesai milik sendiri: tampilkan pilihan Lanjutkan task (membuka timer baru untuk pekerjaan yang sama). */
   canContinue?: boolean;
-  /** Sudah ada pekerjaan berjalan (akun satu tugas), jadi Lanjutkan task ditahan. */
-  continueBlocked?: boolean;
 }) {
   const { pending, errors, run, clear } = useRunner();
   const cont = useRunner();
@@ -188,8 +185,8 @@ export function EntryEditor({
             <button
               className="btn go mulai"
               style={{ marginRight: "auto" }}
-              disabled={pending || cont.pending || continueBlocked}
-              title={continueBlocked ? "Selesaikan pekerjaan yang sedang berjalan dulu" : "Buka timer baru untuk melanjutkan pekerjaan ini"}
+              disabled={pending || cont.pending}
+              title="Buka timer baru untuk melanjutkan pekerjaan ini"
               onClick={() =>
                 cont.run(
                   () => continueEntryAction(entry.id),

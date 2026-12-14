@@ -33,8 +33,7 @@ export interface RunningInfo {
  */
 export function TimerPanel({
   running,
-  runnings = running ? [running] : [],
-  multi = false,
+  runnings,
   onSelect,
   activities,
   serverEpoch,
@@ -45,12 +44,10 @@ export function TimerPanel({
 }: {
   /** Pekerjaan yang sedang ditampilkan di panel ini (yang dipilih bila ada beberapa). */
   running: RunningInfo | null;
-  /** Semua pekerjaan berjalan milik sendiri; lebih dari satu hanya untuk akun multi task. */
-  runnings?: readonly RunningInfo[];
-  /** Akun multi task: form Mulai tetap tampil dan rencana bisa dimulai walau ada pekerjaan berjalan. */
-  multi?: boolean;
+  /** Semua pekerjaan berjalan milik sendiri. */
+  runnings: readonly RunningInfo[];
   /** Pilih pekerjaan mana yang tampil di panel ini. */
-  onSelect?: (id: string) => void;
+  onSelect: (id: string) => void;
   activities: readonly ActivityOption[];
   /** Rencana kerja hari ini; tampil di panel ini supaya Mulai ada di satu tempat. */
   todos: readonly TodoItem[];
@@ -157,8 +154,7 @@ export function TimerPanel({
       },
     );
 
-  // Tata letak mendatar (panel kiri + rencana kanan): akun multi task yang sedang bekerja, dan semua akun yang punya rencana menunggu/berjalan.
-  const wide = (multi && running !== null) || waitingTodos(todos).length > 0;
+  const wide = running !== null || waitingTodos(todos).length > 0;
 
   const planHead = (
     <div className="plan-head">
@@ -172,7 +168,6 @@ export function TimerPanel({
     <TodoList
       todos={todos}
       today={today}
-      busy={running !== null && !multi}
       runningIds={runnings.map((r) => r.id)}
       selectedId={pickedPlan ? null : (running?.id ?? null)}
       onSelect={onSelect}
@@ -186,7 +181,7 @@ export function TimerPanel({
       <div className="plan-list">{planList}</div>
     </div>
   );
-  const addDialog = <AddTodoDialog open={addOpen} onClose={() => setAddOpen(false)} activities={activities} today={today} busy={running !== null && !multi} />;
+  const addDialog = <AddTodoDialog open={addOpen} onClose={() => setAddOpen(false)} activities={activities} today={today} />;
 
   const startDeck = (parallel: boolean, withPlan = true) => (
     <section className={parallel ? "deck start-more" : "deck"} aria-label={parallel ? "Mulai pekerjaan lain" : "Mulai pekerjaan"}>
@@ -229,7 +224,7 @@ export function TimerPanel({
     </section>
   );
 
-  // Akun multi task yang sedang bekerja: tanpa form Mulai; pekerjaan baru dimulai dari kartu rencana ini.
+  // Saat timer berjalan, pekerjaan baru bisa dimulai dari kartu rencana.
   const planDeck = (
     <section className="deck plan-only" aria-label="Rencana kerja">
       {planHead}
@@ -284,7 +279,7 @@ export function TimerPanel({
                 className={r.id === running.id ? "on" : ""}
                 aria-pressed={r.id === running.id}
                 title={`${r.activity}: ${r.description}`}
-                onClick={() => onSelect?.(r.id)}
+                onClick={() => onSelect(r.id)}
               >
                 {r.description}
               </button>
@@ -325,21 +320,16 @@ export function TimerPanel({
             </button>
           </div>
         )}
-        {!wide && plan}
       </section>
     );
 
     return (
       <>
-        {wide ? (
-          <div className="deck-board" ref={boardRef}>
-            {pickDeck || liveDeck}
-            {planDeck}
-            <SelectionLink boardRef={boardRef} watch={`${running.id}|${pickedPlan?.id ?? ""}`} />
-          </div>
-        ) : (
-          liveDeck
-        )}
+        <div className="deck-board" ref={boardRef}>
+          {pickDeck || liveDeck}
+          {planDeck}
+          <SelectionLink boardRef={boardRef} watch={`${running.id}|${pickedPlan?.id ?? ""}`} />
+        </div>
         {addDialog}
         <EditTextDialog entry={editOpen ? running : null} activities={activities} onClose={() => setEditOpen(false)} />
 
@@ -438,7 +428,7 @@ export function TimerPanel({
     );
   }
 
-  // Akun multi task yang sudah punya rencana: Mulai pekerjaan di kiri, Rencana Kerja di kanan (mendatar).
+  // Bila ada rencana, tampilkan Mulai pekerjaan di kiri dan daftar rencana di kanan.
   if (wide) {
     return (
       <>

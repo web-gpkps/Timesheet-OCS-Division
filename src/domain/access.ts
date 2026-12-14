@@ -16,13 +16,6 @@ export const canSeeTestData = (user: Pick<SessionUser, "role" | "test">): boolea
 export const isAdmin = (role: Role): boolean => role === "admin";
 
 /**
- * Akun yang boleh menjalankan beberapa pekerjaan sekaligus (multi task). Yang lain tetap satu pekerjaan berjalan
- * dan tidak boleh ada jam yang bertabrakan. Jam yang tumpang tindih dihitung sekali (lihat `creditOverlap`).
- */
-const MULTITASK_NAMES: readonly string[] = ["Melisa Zahara"];
-export const canMultiTask = (name: string): boolean => MULTITASK_NAMES.includes(name);
-
-/**
  * Whose work this viewer may see.
  *  - managers: everyone;
  *  - analysts: themselves and fellow analysts (the Admin Analyst included),

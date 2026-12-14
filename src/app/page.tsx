@@ -9,7 +9,7 @@ import { readRutinDone } from "@/data/rutin";
 import { readTodosAll } from "@/data/todos";
 import { sessionChains } from "@/domain/continuation";
 import { isTestName, testPerson } from "@/domain/test-account";
-import { canMultiTask, isAdmin, isManagerUser, visiblePeople } from "@/domain/access";
+import { isAdmin, isManagerUser, visiblePeople } from "@/domain/access";
 import { isOpen, monthlySeriesIds, ownedBy, routinePeriod, routinesFor } from "@/domain/jadwal";
 import { toMergedRow } from "@/domain/to-row";
 import type { EntryView } from "@/domain/types";
@@ -50,9 +50,7 @@ export default async function TodayPage() {
   const views = toViews(entries, roster, master.activities);
   const todayViews = views.filter((e) => e.date === today && names.has(e.name));
 
-  // A task left running from an earlier day still blocks Mulai, so look at all of mine.
-  // Akun multi task bisa punya beberapa pekerjaan berjalan; yang lain paling banyak satu.
-  const multi = canMultiTask(user.name);
+  // Sertakan pekerjaan yang masih berjalan dari hari sebelumnya agar bisa dikoreksi.
   const runningAll = views
     .filter((e) => e.name === user.name && e.running && e.startSecs !== null)
     .sort((a, b) => (a.date === b.date ? a.startSecs! - b.startSecs! : a.date < b.date ? -1 : 1));
@@ -215,7 +213,6 @@ export default async function TodayPage() {
           startedAt: r.startedAt,
           progress: r.progress,
         }))}
-        multi={multi}
         activities={master.activities.map((a) => ({ name: a.name, group: a.group, code: a.code }))}
         todos={myTodos}
         agenda={agenda}

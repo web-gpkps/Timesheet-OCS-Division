@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addAndStartTodoAction, addTodoAction, cancelTodoAction, startAction } from "@/app/actions";
 import { MAX_PLAN_DAYS_AHEAD } from "@/domain/validate";
 import { addDays, formatDateShort } from "@/lib/time";
@@ -34,7 +34,6 @@ export function waitingTodos(todos: readonly TodoItem[]): TodoItem[] {
 export function TodoList({
   todos,
   today,
-  busy,
   runningIds = [],
   selectedId = null,
   onSelect,
@@ -43,8 +42,6 @@ export function TodoList({
 }: {
   todos: readonly TodoItem[];
   today: string;
-  /** A task is already running, so nothing else can be started. */
-  busy: boolean;
   /** Pekerjaan berjalan milik sendiri; kartu rencana Berjalan yang cocok bisa diklik untuk memilihnya. */
   runningIds?: readonly string[];
   /** Pekerjaan yang sedang tampil di panel atas. */
@@ -56,7 +53,6 @@ export function TodoList({
   onPickPlan?: (t: TodoItem) => void;
 }) {
   const act = useRunner();
-  const busyHintId = useId();
   const [actingId, setActingId] = useState<string | null>(null);
   const [actingKind, setActingKind] = useState<"start" | "cancel">("start");
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -96,7 +92,7 @@ export function TodoList({
   // Rencana Berjalan yang pekerjaannya ada di daftar berjalan: kartunya bisa diklik.
   const pickable = (t: TodoItem): boolean =>
     (!!onSelect && t.status === "Berjalan" && !!t.entryId && runningIds.includes(t.entryId)) ||
-    (!!onPickPlan && !busy && t.status === "Belum");
+    (!!onPickPlan && t.status === "Belum");
   const isSelected = (t: TodoItem): boolean =>
     t.status === "Belum" ? t.id === pickedPlanId : t.entryId === selectedId;
 
@@ -162,11 +158,6 @@ export function TodoList({
 
   return (
     <>
-      {busy && visible.some((t) => t.status === "Belum") && (
-        <p className="note todo-hint" id={busyHintId}>
-          Selesaikan pekerjaan yang sedang berjalan dulu untuk memulai rencana.
-        </p>
-      )}
 
       {visible.length === 0 ? (
         <div className="empty">
@@ -212,8 +203,7 @@ export function TodoList({
               {t.status === "Belum" && confirmId !== t.id && (
                 <button
                   className="btn small go"
-                  disabled={busy || act.pending}
-                  aria-describedby={busy ? busyHintId : undefined}
+                  disabled={act.pending}
                   onClick={() => startPlan(t)}
                 >
                   {act.pending && actingId === t.id && actingKind === "start" ? "Memulai…" : "Mulai"}
@@ -271,14 +261,11 @@ export function AddTodoDialog({
   onClose,
   activities,
   today,
-  busy = false,
 }: {
   open: boolean;
   onClose: () => void;
   activities: readonly ActivityOption[];
   today: string;
-  /** Sudah ada pekerjaan berjalan (akun satu tugas): Mulai ditahan sampai yang berjalan diakhiri. */
-  busy?: boolean;
 }) {
   const add = useRunner();
   const [activity, setActivity] = useState("");
@@ -326,8 +313,8 @@ export function AddTodoDialog({
           </button>
           <button
             className="btn go mulai"
-            disabled={add.pending || busy || forDate !== today}
-            title={busy ? "Akhiri dulu pekerjaan yang sedang berjalan" : forDate !== today ? "Mulai hanya untuk rencana hari ini" : undefined}
+            disabled={add.pending || forDate !== today}
+            title={forDate !== today ? "Mulai hanya untuk rencana hari ini" : undefined}
             onClick={() =>
               add.run(
                 () => addAndStartTodoAction(payload),

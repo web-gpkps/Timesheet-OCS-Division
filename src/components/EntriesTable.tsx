@@ -38,7 +38,6 @@ export function EntriesTable({
   selectedId = null,
   onSelectRunning,
   allowContinue = false,
-  busy = false,
 }: {
   entries: readonly EntryRow[];
   activities: readonly ActivityOption[];
@@ -64,8 +63,6 @@ export function EntriesTable({
   onSelectRunning?: (id: string) => void;
   /** Tampilkan tombol Teruskan pada pekerjaan Tertunda milik sendiri (membuka timer baru untuk pekerjaan yang sama). */
   allowContinue?: boolean;
-  /** Sudah ada pekerjaan berjalan, jadi Teruskan ditahan. */
-  busy?: boolean;
 }) {
   const cont = useRunner();
   const [continuingId, setContinuingId] = useState<string | null>(null);
@@ -221,8 +218,8 @@ export function EntriesTable({
                           <button
                             className="btn small go mulai wide"
                             aria-label={`Teruskan ${rowContext(e)}`}
-                            disabled={busy || cont.pending}
-                            title={busy ? "Selesaikan pekerjaan yang sedang berjalan dulu" : "Buka timer baru untuk melanjutkan pekerjaan ini"}
+                            disabled={cont.pending}
+                            title="Buka timer baru untuk melanjutkan pekerjaan ini"
                             onClick={() => { setContinuingId(e.id); cont.run(() => continueEntryAction(e.id), scrollToTimerOnPhone, { success: "Pekerjaan diteruskan, timer berjalan." }); }}
                           >
                             Teruskan
@@ -268,7 +265,6 @@ export function EntriesTable({
         peopleChoices={canEditAll ? editableNames : []}
         defaultName={viewerName}
         canContinue={(() => { const e = byId(editingId); return !!e && !!allowContinue && e.status === "Selesai" && e.name === viewerName && e.endSecs !== null; })()}
-        continueBlocked={!!busy}
       />
       <ProgressDialog
         entry={byId(progressId)}
