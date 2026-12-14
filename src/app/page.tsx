@@ -18,7 +18,7 @@ import { formatDateLong, formatDateShort, formatHours, jakartaNow } from "@/lib/
 
 export const dynamic = "force-dynamic";
 // `template` di layout tidak berlaku untuk halaman di segmen yang sama dengan layout itu.
-export const metadata = { title: { absolute: "Hari ini · Timesheet OCS" } };
+export const metadata = { title: { absolute: "Hari ini · Productivity Dashboard Unit OCS" } };
 
 /** Pekerjaan berjalan di atas, lalu menurut jam mulai; entri tanpa jam mulai di akhir. */
 function byStart(a: EntryView, b: EntryView): number {

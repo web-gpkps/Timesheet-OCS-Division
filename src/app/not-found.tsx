@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 // Segmen akar: `template` di layout tidak berlaku, jadi judulnya ditulis utuh.
-export const metadata = { title: { absolute: "Halaman tidak ditemukan · Timesheet OCS" } };
+export const metadata = { title: { absolute: "Halaman tidak ditemukan · Productivity Dashboard Unit OCS" } };
 
 export default function NotFound() {
   return (

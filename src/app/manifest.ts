@@ -4,8 +4,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Timesheet OCS",
-    short_name: "Timesheet OCS",
+    name: "Productivity Dashboard Unit OCS",
+    short_name: "Productivity Dashboard Unit OCS",
     description: "Catatan jam kerja harian Customer Service Division (OCS), PT Gapura Angkasa.",
     lang: "id",
     start_url: "/?source=pwa",

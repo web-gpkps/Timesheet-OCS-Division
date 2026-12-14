@@ -27,7 +27,7 @@ export default async function LoginPage() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="logo" src="/gapura-logo-putih.png" alt="Gapura Angkasa" />
         <div>
-          <h1>Timesheet OCS</h1>
+          <h1>Productivity Dashboard Unit OCS</h1>
           <p className="org">Customer Service Division - PT Gapura Angkasa</p>
           <p>
             Aplikasi pencatatan pekerjaan harian Customer Service Division. Waktu mulai dan selesai tercatat

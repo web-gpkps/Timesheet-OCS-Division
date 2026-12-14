@@ -3,7 +3,7 @@
 //  - berkas bawaan build (/_next/static, hash di namanya sehingga tidak pernah basi), ikon, dan logo: cache dulu, isi dari jaringan;
 //  - /api, aksi server (POST), dan permintaan data RSC tidak disentuh sama sekali.
 // Naikkan VERSION bila daftar PRECACHE atau strategi di bawah berubah.
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE = `ts-${VERSION}`;
 const OFFLINE = "/offline.html";
 const PRECACHE = [OFFLINE, "/gapura-logo-putih.png", "/icons/icon-192.png"];

@@ -70,7 +70,7 @@ function IosGuide() {
           <span className="ios-num" aria-hidden="true">3</span>
           <div>
             <b>Ketuk <span className="ios-add">Tambah</span> di pojok kanan atas</b>
-            <small>Biarkan &quot;Buka sebagai Aplikasi Web&quot; menyala. Ikon Timesheet OCS lalu muncul di layar utama.</small>
+            <small>Biarkan &quot;Buka sebagai Aplikasi Web&quot; menyala. Ikon Productivity Dashboard Unit OCS lalu muncul di layar utama.</small>
           </div>
         </li>
       </ol>
@@ -159,7 +159,7 @@ export function InstallSheet() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="install-icon" src="/icons/icon-192.png" alt="" width={48} height={48} />
             <div>
-              <b>Timesheet OCS</b>
+              <b>Productivity Dashboard Unit OCS</b>
               <span>{window.location.host}</span>
             </div>
           </div>
@@ -171,7 +171,7 @@ export function InstallSheet() {
               <li><PlusIcon />Pilih Instal aplikasi atau Tambahkan ke layar utama</li>
             </ol>
           ) : (
-            <p>Pasang di layar utama supaya Timesheet terbuka seperti aplikasi: lebih cepat dan layar penuh.</p>
+            <p>Pasang di layar utama supaya Productivity Dashboard Unit OCS terbuka seperti aplikasi: lebih cepat dan layar penuh.</p>
           )}
           <div className="install-dialog-actions">
             {steps ? (
@@ -194,7 +194,7 @@ export function InstallSheet() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="install-icon" src="/icons/icon-192.png" alt="" width={44} height={44} />
         <div className="install-text">
-          <h2 id="install-title">Pasang Timesheet di layar utama</h2>
+          <h2 id="install-title">Pasang Productivity Dashboard Unit OCS di layar utama</h2>
           {help === "ios" ? (
             <IosGuide />
           ) : (

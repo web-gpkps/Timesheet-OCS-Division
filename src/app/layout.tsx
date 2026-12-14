@@ -9,12 +9,12 @@ const ui = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-schibsted",
 const sign = Big_Shoulders({ subsets: ["latin"], variable: "--font-shoulders", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Timesheet OCS", template: "%s · Timesheet OCS" },
+  title: { default: "Productivity Dashboard Unit OCS", template: "%s · Productivity Dashboard Unit OCS" },
   description: "Catatan jam kerja harian Customer Service Division (OCS), PT Gapura Angkasa.",
   robots: { index: false, follow: false },
   // Manifest PWA dibuat oleh src/app/manifest.ts. appleWebApp: iPhone membuka dari layar utama tanpa bilah Safari.
-  applicationName: "Timesheet OCS",
-  appleWebApp: { capable: true, title: "Timesheet OCS", statusBarStyle: "black-translucent" },
+  applicationName: "Productivity Dashboard Unit OCS",
+  appleWebApp: { capable: true, title: "Productivity Dashboard Unit OCS", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
 };
 

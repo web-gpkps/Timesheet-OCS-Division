@@ -10,7 +10,7 @@ export default function Loading() {
         <span className="brand">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/gapura-logo-putih.png" alt="" />
-          <b>Timesheet OCS</b>
+          <b>Productivity Dashboard Unit OCS</b>
         </span>
         <div className="nav skel-nav" aria-hidden>
           <span className="skel pill" />

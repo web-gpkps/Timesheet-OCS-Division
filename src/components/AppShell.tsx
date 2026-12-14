@@ -44,7 +44,7 @@ export function AppShell({
         <Link href="/" className="brand">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/gapura-logo-putih.png" alt="Gapura Angkasa" />
-          <b>Timesheet OCS</b>
+          <b>Productivity Dashboard Unit OCS</b>
         </Link>
         <nav className="nav" aria-label="Menu utama">
           {visible.map((t) => (

@@ -72,7 +72,7 @@ a { color: var(--green-ink); }
 @media (max-width: 900px) { .topbar { gap: 4px 16px; padding-top: 8px; padding-bottom: 0; } .nav { order: 3; width: 100%; overflow-x: auto; } .who { padding-bottom: 8px; } }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
 .brand img { height: 34px; width: auto; }
-.brand b { font-family: var(--font-sign); font-size: 22px; letter-spacing: 0.02em; font-weight: 700; white-space: nowrap; }
+.brand b { font-family: var(--font-sign); font-size: 22px; letter-spacing: 0.02em; font-weight: 700; max-width: 300px; line-height: 1.15; }
 .nav { display: flex; gap: 4px; align-self: stretch; }
 .nav a {
   display: flex; align-items: center; padding: 0 14px; color: var(--concrete); text-decoration: none; white-space: nowrap;
@@ -515,7 +515,7 @@ td.short { background: var(--amber-wash); }
 /* ── Login ───────────────────────────────────────────────────────────── */
 .gate { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .gate-art { background: linear-gradient(155deg, var(--green-deep) 0%, #08704c 55%, #0a7852 100%); color: #fff; padding: clamp(24px, 5vw, 64px); display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; }
-.gate-art h1 { font-family: var(--font-sign); font-size: clamp(40px, 5.6vw, 84px); line-height: 1; font-weight: 800; white-space: nowrap; }
+.gate-art h1 { font-family: var(--font-sign); font-size: clamp(40px, 5.6vw, 84px); line-height: 1; font-weight: 800; }
 .gate-art p.org { font-size: clamp(15px, 1.5vw, 20px); font-weight: 600; letter-spacing: .01em; color: #fff; max-width: none; margin-top: 10px; }
 .gate-art p { color: var(--concrete); max-width: 38ch; margin-top: 18px; }
 .gate-art .logo { height: 56px; width: auto; align-self: flex-start; }
@@ -936,7 +936,7 @@ html[data-offline="on"] :is(.btn.go, .btn.stop, .btn.tunda, .btn.danger, button[
   .gate-art { padding-top: calc(20px + env(safe-area-inset-top)); }
   .gate-form { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
 }
-@media (max-width: 370px) { .brand b { display: none; } }
+@media (max-width: 370px) { .brand b { font-size: 17px; } }
 /* Layar sentuh lebar (tablet) tetap memakai menu atas; lembar pasang tidak perlu mengangkat di atas bilah bawah. */
 @media (min-width: 641px) { .install-sheet { bottom: 16px; left: auto; right: 16px; margin: 0; } .install-pill { bottom: 16px; } }
 @media (display-mode: standalone) { .page { padding-top: clamp(14px, 2.4vw, 30px); } }
