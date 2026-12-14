@@ -41,7 +41,7 @@ import { carryOverTertunda } from "@/data/tertunda";
 import { cancelTodo, createTodo, purgeTestTodos, readTodosFresh } from "@/data/todos";
 import { validateProgress } from "@/domain/progress";
 import { AGENDA_STATUSES, type AgendaStatus } from "@/domain/jadwal";
-import { isManager } from "@/domain/access";
+import { canPauseWithoutNote, isManager } from "@/domain/access";
 import { ROLE_LABEL, type Role } from "@/domain/types";
 import { TEST_ACCOUNT_NAME } from "@/domain/test-account";
 import {
@@ -125,7 +125,7 @@ export async function finishAction(id: string, raw: unknown): Promise<ActionResu
   const user = await requireUser();
   if (typeof id !== "string" || !id) return failure("Pekerjaan tidak valid.");
   return guarded(async () => {
-    const parsed = validateFinish(raw);
+    const parsed = validateFinish(raw, canPauseWithoutNote(user));
     if (!parsed.ok) return parsed;
     // Uraian asli dibaca sebelum menutup (dialog Selesai boleh mengubahnya) untuk mencocokkan agenda/rutin asalnya.
     const status = parsed.value.status;

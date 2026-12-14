@@ -9,6 +9,7 @@ import { AddAgendaDialog } from "./AddAgendaDialog";
 import type { ActivityOption } from "./ActivitySelect";
 import { ScopeToggle, type Scope } from "./ScopeToggle";
 import { useRunner } from "./use-runner";
+import type { RunningInfo } from "./TimerPanel";
 
 export interface AgendaItem {
   id: string;
@@ -30,6 +31,7 @@ export interface AgendaItem {
   canAct: boolean;
   /** Boleh mengembalikan agenda yang sudah Selesai (hanya Admin Analyst). */
   canRestore: boolean;
+  runningId?: string;
 }
 
 type TabKey = "hari" | "minggu" | "bulan" | "mendatang" | "selesai";
@@ -90,6 +92,9 @@ export function AgendaPanel({
   activities = [],
   people = [],
   meName = "",
+  runnings,
+  onSelectRunning,
+  onFinish,
 }: {
   agenda: readonly AgendaItem[];
   routines: readonly Routine[];
@@ -103,6 +108,9 @@ export function AgendaPanel({
   activities?: readonly ActivityOption[];
   people?: readonly string[];
   meName?: string;
+  runnings: readonly RunningInfo[];
+  onSelectRunning: (id: string) => void;
+  onFinish: (id: string) => void;
 }) {
   const [addOpen, setAddOpen] = useState(false);
   const act = useRunner();
@@ -111,6 +119,17 @@ export function AgendaPanel({
   // Rutin yang sedang diminta konfirmasi pembatalan centang selesainya.
   const [undo, setUndo] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const selectRunning = (id: string) => {
+    onSelectRunning(id);
+    scrollToTimerOnPhone();
+  };
+  const openAgenda = (agenda: AgendaItem) => {
+    if (agenda.runningId) {
+      selectRunning(agenda.runningId);
+      return;
+    }
+    run(agenda.id, () => agendaStartAction(agenda.id), scrollToTimerOnPhone);
+  };
   const hasOthers = agenda.some((a) => !a.mine);
   const visible = useMemo(() => (scope === "mine" ? agenda.filter((a) => a.mine) : agenda), [agenda, scope]);
   const windows = useMemo(() => agendaWindows(visible, today), [visible, today]);
@@ -181,10 +200,15 @@ export function AgendaPanel({
   const far = !searching && current === "mendatang";
   const row = (a: AgendaItem) => {
     const asking = confirm?.id === a.id ? confirm : null;
+    const running = runnings.find((entry) => entry.id === a.runningId);
     return (
     <li key={a.id} className={a.status === "Selesai" ? (current === "selesai" || searching ? undefined : "done") : a.due < today ? "overdue" : a.status === "Tunda" ? "ditunda" : current === "hari" && !searching ? "hari-h" : undefined}>
       <div className="txt">
-        <b>{a.title}</b>
+        {a.runningId || (a.canAct && a.status !== "Selesai") ? (
+          <button type="button" className="linkbtn" disabled={act.pending} onClick={() => openAgenda(a)}>
+            <b>{a.title}</b>
+          </button>
+        ) : <b>{a.title}</b>}
         <span>
           {span(a)} · {a.sub}
           {a.bab ? ` · ${a.bab}` : ""}
@@ -222,15 +246,19 @@ export function AgendaPanel({
         </>
       ) : (
         <>
-          {/* Tidak ada tombol Selesai: agenda diselesaikan lewat Mulai, lalu Selesai di timer (jamnya tercatat dan agenda ikut selesai). */}
           {a.status !== "Selesai" && (
             <button
               className="btn small go mulai"
               disabled={act.pending}
-              title="Buka timer untuk agenda ini"
-              onClick={() => run(a.id, () => agendaStartAction(a.id), scrollToTimerOnPhone)}
+              title={a.runningId ? "Tampilkan pekerjaan di panel timer" : "Buka timer untuk agenda ini"}
+              onClick={() => openAgenda(a)}
             >
-              Mulai
+              {a.runningId ? "Pilih pekerjaan" : "Mulai"}
+            </button>
+          )}
+          {running?.date === today && (
+            <button type="button" className="btn small stop" disabled={act.pending} onClick={() => onFinish(running.id)}>
+              Akhiri pekerjaan
             </button>
           )}
           {(a.status === "Belum" || a.status === "Berjalan") && (
@@ -361,13 +389,32 @@ export function AgendaPanel({
                     ? "Rutin harian (muncul setiap hari)"
                     : "Rutin mingguan (muncul setiap pekan)"}
               </li>
-              {shownRoutines.map((r) => (
+              {shownRoutines.map((r) => {
+                const running = runnings.find((entry) => entry.activity === r.name && entry.description === r.description);
+                const startRoutine = () => {
+                  if (running) {
+                    selectRunning(running.id);
+                    return;
+                  }
+                  setActingId(r.name);
+                  act.run(() => startAction({ activity: r.name, description: r.description }), scrollToTimerOnPhone);
+                };
+                return (
                 <li key={r.code || r.name} className={r.done ? "done" : undefined}>
                   <div className="txt">
-                    <b>{r.name}</b>
+                    {!r.done || running ? (
+                      <button type="button" className="linkbtn" disabled={act.pending} onClick={startRoutine}>
+                        <b>{r.name}</b>
+                      </button>
+                    ) : <b>{r.name}</b>}
                     <span>{r.description}</span>
                   </div>
                   <span className="chip">{r.frequency}</span>
+                  {running?.date === today && (
+                    <button type="button" className="btn small stop" disabled={act.pending} onClick={() => onFinish(running.id)}>
+                      Akhiri pekerjaan
+                    </button>
+                  )}
                   {r.done ? (
                     undo === (r.code || r.name) ? (
                       <>
@@ -402,16 +449,14 @@ export function AgendaPanel({
                     <button
                       className="btn small go mulai"
                       disabled={act.pending}
-                      onClick={() => {
-                        setActingId(r.name);
-                        act.run(() => startAction({ activity: r.name, description: r.description }), scrollToTimerOnPhone);
-                      }}
+                      onClick={startRoutine}
                     >
-                      Mulai
+                      {running ? "Pilih pekerjaan" : "Mulai"}
                     </button>
                   )}
                 </li>
-              ))}
+                );
+              })}
             </>
           )}
           {current === "selesai" && !searching && routineHistory.length > 0 && (

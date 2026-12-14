@@ -33,6 +33,7 @@ function urutkan<T extends { running: boolean; startSecs: number | null; endSecs
 
 /** The working surface of "Hari ini": clock, day ribbon, plan, and the day's entries. */
 export function TodayBoard({
+  pauseNoteOptional,
   runnings,
   activities,
   todos,
@@ -52,6 +53,7 @@ export function TodayBoard({
   canAddAgenda,
   people,
 }: {
+  pauseNoteOptional: boolean;
   /** Semua pekerjaan berjalan milik sendiri, yang paling baru di akhir. */
   runnings: readonly RunningInfo[];
   activities: readonly ActivityOption[];
@@ -83,7 +85,23 @@ export function TodayBoard({
   const [finishRequest, setFinishRequest] = useState<{ nonce: number } | null>(null);
   // Pekerjaan yang tampil di panel atas: yang dipilih lewat klik kartu, bawaannya yang paling baru dimulai.
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const linkedRunningIds = new Set(todos.map((todo) => todo.entryId));
+  const visibleTodos: TodoItem[] = [
+    ...todos,
+    ...runnings.filter((running) => !linkedRunningIds.has(running.id)).map((running) => ({
+      id: `running:${running.id}`,
+      date: running.date,
+      activity: running.activity,
+      description: running.description,
+      status: "Berjalan" as const,
+      entryId: running.id,
+    })),
+  ];
   const selected = runnings.find((r) => r.id === selectedId) ?? runnings[runnings.length - 1] ?? null;
+  const requestFinish = (id: string) => {
+    setSelectedId(id);
+    setFinishRequest({ nonce: Date.now() });
+  };
   // Pekerjaan yang baru dimulai langsung menjadi yang tampil di panel atas.
   const seen = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -95,13 +113,14 @@ export function TodayBoard({
 
   const timer = (
     <TimerPanel
+      pauseNoteOptional={pauseNoteOptional}
       running={selected}
       runnings={runnings}
       onSelect={setSelectedId}
       activities={activities}
       serverEpoch={serverEpoch}
       today={today}
-      todos={todos}
+      todos={visibleTodos}
       onCorrect={(id) => setRequestEdit({ id, nonce: Date.now() })}
       finishRequest={finishRequest}
     />
@@ -139,7 +158,7 @@ export function TodayBoard({
         </div>
       )}
 
-      <AgendaPanel agenda={agenda} routines={routines} routineHistory={routineHistory} today={today} scope={scope} onScopeChange={setScope} canAdd={canAddAgenda} activities={activities} people={people} meName={viewerName} />
+      <AgendaPanel agenda={agenda} routines={routines} routineHistory={routineHistory} today={today} scope={scope} onScopeChange={setScope} canAdd={canAddAgenda} activities={activities} people={people} meName={viewerName} runnings={runnings} onSelectRunning={setSelectedId} onFinish={requestFinish} />
 
       <section className="panel" aria-label="Pekerjaan hari ini">
         <header>
@@ -171,7 +190,7 @@ export function TodayBoard({
             emptyTitle="Belum ada pekerjaan tercatat hari ini."
             emptyHint={scope === "mine" && entries.length > 0 ? "Pilih Seluruh tim untuk melihat pekerjaan anggota lain." : "Tekan Mulai pada panel jam, atau mulai dari rencana kerja."}
             requestEdit={requestEdit}
-            onFinish={(id) => { setSelectedId(id); setFinishRequest({ nonce: Date.now() }); }}
+            onFinish={requestFinish}
             allowContinue
             selectedId={selected?.id ?? null}
             onSelectRunning={setSelectedId}

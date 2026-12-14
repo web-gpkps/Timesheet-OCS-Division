@@ -9,7 +9,7 @@ import { readRutinDone } from "@/data/rutin";
 import { readTodosAll } from "@/data/todos";
 import { sessionChains } from "@/domain/continuation";
 import { isTestName, testPerson } from "@/domain/test-account";
-import { isAdmin, isManagerUser, visiblePeople } from "@/domain/access";
+import { canPauseWithoutNote, isAdmin, isManagerUser, visiblePeople } from "@/domain/access";
 import { isOpen, monthlySeriesIds, ownedBy, routinePeriod, routinesFor } from "@/domain/jadwal";
 import { toMergedRow } from "@/domain/to-row";
 import type { EntryView } from "@/domain/types";
@@ -145,6 +145,7 @@ export default async function TodayPage() {
       mine,
       canAct: isAdmin(user.role) || mine,
       canRestore: isAdmin(user.role),
+      runningId: runningAll.find((entry) => entry.code === a.code && entry.description === a.title.slice(0, 500))?.id,
     }));
   // Centang rutin milik sendiri: Harian per tanggal, Mingguan per pekan. Periode lain berarti belum dicentang lagi.
   const myDone = new Set(rutinDone.filter((r) => r.name === user.name).map((r) => `${r.code}|${r.period}`));
@@ -204,6 +205,7 @@ export default async function TodayPage() {
         </div>
       </div>
       <TodayBoard
+        pauseNoteOptional={canPauseWithoutNote(user)}
         runnings={runningAll.map((r) => ({
           id: r.id,
           activity: r.activity,

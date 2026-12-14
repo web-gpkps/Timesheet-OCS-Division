@@ -66,7 +66,7 @@ export interface FinishInput {
   note: string;
 }
 
-export function validateFinish(raw: unknown): Validated<FinishInput> {
+export function validateFinish(raw: unknown, noteOptional = false): Validated<FinishInput> {
   const errors: FieldErrors = {};
   if (!isRecord(raw)) return { ok: false, errors: { form: "Data tidak valid." } };
   const status = str(raw.status) as EntryStatus;
@@ -79,7 +79,7 @@ export function validateFinish(raw: unknown): Validated<FinishInput> {
   }
   const note = str(raw.note);
   if (note.length > MAX_NOTE) errors.note = `Catatan maksimal ${MAX_NOTE} karakter.`;
-  if (status === "Tertunda" && !note) errors.note = "Tulis kendala yang membuat pekerjaan tertunda.";
+  if (status === "Tertunda" && !note && !noteOptional) errors.note = "Tulis kendala yang membuat pekerjaan tertunda.";
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
     ok: true,

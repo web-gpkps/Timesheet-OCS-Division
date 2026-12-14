@@ -15,6 +15,9 @@ export const canSeeTestData = (user: Pick<SessionUser, "role" | "test">): boolea
 /** Hanya Admin Analyst yang boleh mengubah data orang lain, mengelola akun/kata sandi, pegawai, kegiatan, dan libur. Division Head hanya melihat. */
 export const isAdmin = (role: Role): boolean => role === "admin";
 
+export const canPauseWithoutNote = (user: Pick<SessionUser, "name" | "test">): boolean =>
+  user.test !== true && (user.name === "Agatha Tri Daryanti" || user.name === "Melisa Zahara");
+
 /**
  * Whose work this viewer may see.
  *  - managers: everyone;

@@ -5,6 +5,7 @@ import type { Activity, Person, SessionUser } from "../../src/domain/types";
 import { checkActivityFields, checkHolidayFields, checkPersonFields, activityInUse } from "../../src/domain/admin-rules";
 import { checkEntryTiming, findClash, findRunning } from "../../src/domain/entry-rules";
 import { intervalsOverlap, validateEntry, validateFinish, validateStart, validateTodo } from "../../src/domain/validate";
+import { canPauseWithoutNote } from "../../src/domain/access";
 import { hashPin, verifyPin } from "../../src/lib/pin";
 import { createSessionToken, readSessionToken } from "../../src/lib/session";
 
@@ -51,6 +52,18 @@ test("finishing as Tertunda needs the obstacle", () => {
   assert.equal(validateFinish({ status: "Tertunda", note: "" }).ok, false);
   assert.equal(validateFinish({ status: "Tertunda", note: "Menunggu data cabang" }).ok, true);
   assert.equal(validateFinish({ status: "Proses", note: "" }).ok, false);
+});
+
+test("only Agatha and Melisa can pause without an obstacle note", () => {
+  for (const name of ["Agatha Tri Daryanti", "Melisa Zahara"]) {
+    assert.equal(canPauseWithoutNote({ name }), true);
+    assert.equal(validateFinish({ status: "Tertunda", note: "" }, canPauseWithoutNote({ name })).ok, true);
+  }
+  for (const user of [{ name: "Safitri" }, { name: "Admin Testing", test: true }, { name: "Melisa Zahara", test: true }]) {
+    assert.equal(canPauseWithoutNote(user), false);
+    assert.equal(validateFinish({ status: "Tertunda", note: "" }, canPauseWithoutNote(user)).ok, false);
+  }
+  assert.equal(validateFinish({ status: "Tertunda", note: "x".repeat(501) }, true).ok, false);
 });
 
 test("starting needs a listed activity and a description", () => {

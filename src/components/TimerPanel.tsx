@@ -32,6 +32,7 @@ export interface RunningInfo {
  * stamps the end, so the measured time is the real time — nobody types it in.
  */
 export function TimerPanel({
+  pauseNoteOptional,
   running,
   runnings,
   onSelect,
@@ -42,6 +43,7 @@ export function TimerPanel({
   todos,
   finishRequest,
 }: {
+  pauseNoteOptional: boolean;
   /** Pekerjaan yang sedang ditampilkan di panel ini (yang dipilih bila ada beberapa). */
   running: RunningInfo | null;
   /** Semua pekerjaan berjalan milik sendiri. */
@@ -392,7 +394,7 @@ export function TimerPanel({
             <textarea value={finalText} onChange={(e) => setFinalText(e.target.value)} />
           </Field>
           <Field
-            label={status === "Tertunda" ? "Kendala (wajib)" : "Catatan (opsional)"}
+            label={status === "Tertunda" ? (pauseNoteOptional ? "Kendala (opsional)" : "Kendala (wajib)") : "Catatan (opsional)"}
             error={finish.errors.note}
           >
             <textarea value={note} onChange={(e) => setNote(e.target.value)} />
