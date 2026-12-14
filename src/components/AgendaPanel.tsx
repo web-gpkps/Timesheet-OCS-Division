@@ -246,14 +246,14 @@ export function AgendaPanel({
         </>
       ) : (
         <>
-          {a.status !== "Selesai" && (
+          {a.status !== "Selesai" && !a.runningId && (
             <button
               className="btn small go mulai"
               disabled={act.pending}
-              title={a.runningId ? "Tampilkan pekerjaan di panel timer" : "Buka timer untuk agenda ini"}
+              title="Buka timer untuk agenda ini"
               onClick={() => openAgenda(a)}
             >
-              {a.runningId ? "Pilih pekerjaan" : "Mulai"}
+              Mulai
             </button>
           )}
           {running?.date === today && (
@@ -445,13 +445,13 @@ export function AgendaPanel({
                         Urungkan
                       </button>
                     )
-                  ) : (
+                  ) : !running && (
                     <button
                       className="btn small go mulai"
                       disabled={act.pending}
                       onClick={startRoutine}
                     >
-                      {running ? "Pilih pekerjaan" : "Mulai"}
+                      Mulai
                     </button>
                   )}
                 </li>
