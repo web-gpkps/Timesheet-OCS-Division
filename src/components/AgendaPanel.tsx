@@ -205,7 +205,7 @@ export function AgendaPanel({
     <li key={a.id} className={a.status === "Selesai" ? (current === "selesai" || searching ? undefined : "done") : a.due < today ? "overdue" : a.status === "Tunda" ? "ditunda" : current === "hari" && !searching ? "hari-h" : undefined}>
       <div className="txt">
         {a.runningId || (a.canAct && a.status !== "Selesai") ? (
-          <button type="button" className="linkbtn" disabled={act.pending} onClick={() => openAgenda(a)}>
+          <button type="button" className="agenda-title" disabled={act.pending} onClick={() => openAgenda(a)}>
             <b>{a.title}</b>
           </button>
         ) : <b>{a.title}</b>}
@@ -403,7 +403,7 @@ export function AgendaPanel({
                 <li key={r.code || r.name} className={r.done ? "done" : undefined}>
                   <div className="txt">
                     {!r.done || running ? (
-                      <button type="button" className="linkbtn" disabled={act.pending} onClick={startRoutine}>
+                      <button type="button" className="agenda-title" disabled={act.pending} onClick={startRoutine}>
                         <b>{r.name}</b>
                       </button>
                     ) : <b>{r.name}</b>}

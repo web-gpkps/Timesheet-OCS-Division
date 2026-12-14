@@ -368,6 +368,19 @@ table.t tr.done .sub { color: #7a817c; }
 .todo li:last-child { border-bottom: 0; }
 .todo .txt { flex: 1 1 auto; min-width: 0; }
 .todo .txt b { display: block; font-weight: 600; }
+.todo .agenda-title {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .todo .txt span { color: var(--muted); font-size: 13px; }
 .todo li.done .txt { opacity: .55; text-decoration: line-through; }
 .todo .txt .hint { display: block; font-size: 12px; color: #8a6500; }
