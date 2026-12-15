@@ -24,6 +24,13 @@ export function toEntryRow(e: EntryView) {
   };
 }
 
+/** Update progress semua sesi satu pekerjaan, terlama dulu; yang berasal dari sesi sebelumnya ditandai pemiliknya (`owner`). */
+export function chainProgress(e: EntryView, before: readonly EntryView[] | undefined): EntryView["progress"] {
+  if (!before || before.length === 0) return e.progress;
+  const older = before.flatMap((s) => s.progress.map((u) => ({ ...u, owner: s.id })));
+  return [...older, ...e.progress].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+}
+
 const clock = (secs: number): string => `${String(Math.floor(secs / 3600)).padStart(2, "0")}:${String(Math.floor((secs % 3600) / 60)).padStart(2, "0")}`;
 
 /**
@@ -46,5 +53,7 @@ export function toMergedRow(
   };
   const all = [...before, e];
   const total = all.reduce((sum, s) => sum + dur(s), 0);
-  return { ...base, hours: e.running ? null : total, sessions: all.map(line) };
+  // Progress dan Bukti tersimpan di sesi tempat dikerjakan; baris gabungan harus menampilkan milik semua sesinya.
+  const links = [...new Set(all.flatMap((s) => s.links))];
+  return { ...base, links, progress: chainProgress(e, before), hours: e.running ? null : total, sessions: all.map(line) };
 }

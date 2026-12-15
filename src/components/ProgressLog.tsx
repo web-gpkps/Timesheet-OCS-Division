@@ -333,7 +333,7 @@ export function ProgressLog({
       {newest.length > 0 && (
         <ol className="plist">
           {newest.map((u) => (
-            <Item key={u.at} entryId={entryId} entryDate={entryDate} item={u}
+            <Item key={u.at} entryId={u.owner ?? entryId} entryDate={entryDate} item={u}
               canChange={canChange}
               onEvidence={() => setEvidenceAt(u.at)}
               onView={full ? undefined : () => setViewAt(u.at)}
@@ -375,7 +375,7 @@ export function ProgressLog({
       {evidenceItem &&
         createPortal(
           <EvidenceDialog
-            entry={{ id: entryId, activity: "", description: "", links: [] }}
+            entry={{ id: evidenceItem.owner ?? entryId, activity: "", description: "", links: [] }}
             update={evidenceItem}
             onClose={() => setEvidenceAt(null)}
           />,

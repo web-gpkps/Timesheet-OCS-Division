@@ -11,7 +11,7 @@ import { sessionChains } from "@/domain/continuation";
 import { isTestName, testPerson } from "@/domain/test-account";
 import { canPauseWithoutNote, isAdmin, isManagerUser, visiblePeople } from "@/domain/access";
 import { isOpen, monthlySeriesIds, ownedBy, routinePeriod, routinesFor } from "@/domain/jadwal";
-import { toMergedRow } from "@/domain/to-row";
+import { chainProgress, toMergedRow } from "@/domain/to-row";
 import type { EntryView } from "@/domain/types";
 import { requireUser } from "@/lib/auth";
 import { formatDateLong, formatDateShort, formatHours, jakartaNow } from "@/lib/time";
@@ -213,7 +213,7 @@ export default async function TodayPage() {
           date: r.date,
           startSecs: r.startSecs!,
           startedAt: r.startedAt,
-          progress: r.progress,
+          progress: chainProgress(r, chainBefore.get(r.id)),
         }))}
         activities={master.activities.map((a) => ({ name: a.name, group: a.group, code: a.code }))}
         todos={myTodos}

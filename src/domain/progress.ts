@@ -23,6 +23,12 @@ export interface ProgressUpdate {
    * menggantikan yang lama); data lama yang berisi beberapa link tetap terbaca. Link yang sama juga ada di Bukti pekerjaan.
    */
   links: string[];
+  /**
+   * Hanya untuk tampilan (tidak disimpan di Sheet): id sesi pemilik update ini bila update itu berasal dari sesi sebelumnya
+   * pada satu pekerjaan yang digabung. Kosong = milik sesi yang sedang ditampilkan. Dipakai agar Ubah/Hapus/Evidence
+   * menuju baris yang benar.
+   */
+  owner?: string;
 }
 
 export const MAX_PROGRESS_TEXT = 300;
