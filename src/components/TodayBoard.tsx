@@ -79,6 +79,7 @@ export function TodayBoard({
 }) {
   const [scope, setScope] = useState<Scope>(canSeeTeam ? "mine" : "all");
   const [urutan, setUrutan] = useState<Urutan>("selesai");
+  const [createNonce, setCreateNonce] = useState(0);
   const scoped = scope === "mine" ? entries.filter((e) => e.name === viewerName) : entries;
   const shown = urutkan(scoped, urutan);
   const [requestEdit, setRequestEdit] = useState<{ id: string; nonce: number } | null>(null);
@@ -164,7 +165,7 @@ export function TodayBoard({
         <header>
           <h2>Pekerjaan hari ini</h2>
           <span className="head-tools">
-            <div className="seg-pick" style={{ maxWidth: 300 }} role="group" aria-label="Urutan pekerjaan hari ini">
+            <div className="seg-pick quiet" role="group" aria-label="Urutan pekerjaan hari ini">
               <button type="button" className={`btn small${urutan === "selesai" ? " go" : ""}`} aria-pressed={urutan === "selesai"} onClick={() => setUrutan("selesai")}>
                 Terbaru selesai
               </button>
@@ -172,8 +173,11 @@ export function TodayBoard({
                 Jam mulai
               </button>
             </div>
-            {showPerson && <ScopeToggle scope={scope} onChange={setScope} label="Cakupan pekerjaan hari ini" />}
+            {showPerson && <ScopeToggle scope={scope} onChange={setScope} label="Cakupan pekerjaan hari ini" quiet />}
             <span className="note">{shown.length} entri</span>
+            <button type="button" className="btn small soft-red no-print no-present" onClick={() => setCreateNonce((n) => n + 1)}>
+              Isi pekerjaan terlewat
+            </button>
           </span>
         </header>
         <div style={{ paddingTop: 10 }}>
@@ -190,6 +194,8 @@ export function TodayBoard({
             emptyTitle="Belum ada pekerjaan tercatat hari ini."
             emptyHint={scope === "mine" && entries.length > 0 ? "Pilih Seluruh tim untuk melihat pekerjaan anggota lain." : "Tekan Mulai pada panel jam, atau mulai dari rencana kerja."}
             requestEdit={requestEdit}
+            allowCreate={false}
+            createRequest={createNonce}
             onFinish={requestFinish}
             allowContinue
             selectedId={selected?.id ?? null}

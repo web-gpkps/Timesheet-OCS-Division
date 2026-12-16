@@ -249,6 +249,16 @@ table.t tr.pick:focus-visible { outline: 2px solid var(--green); outline-offset:
 .btn.danger { color: var(--red); border-color: #dcb5ab; }
 .btn.danger:hover { background: var(--red-wash); }
 .btn.small { min-height: 32px; padding: 0 10px; font-size: 13px; }
+/* Pilihan urutan dan cakupan di kepala panel: kapsul pudar, pilihan aktif hanya terangkat putih (bukan blok hijau penuh), supaya tidak bersaing dengan tombol aksi. */
+.seg-pick.quiet { display: inline-flex; gap: 2px; padding: 2px; background: var(--line-soft); border-radius: 999px; }
+.seg-pick.quiet .btn { border-color: transparent; background: transparent; color: var(--muted); font-weight: 500; border-radius: 999px; }
+.seg-pick.quiet .btn:hover { background: rgba(255, 255, 255, .55); border-color: transparent; color: var(--tarmac); }
+.seg-pick.quiet .btn.go { background: #fff; border-color: transparent; color: var(--green-deep); font-weight: 700; box-shadow: 0 1px 2px rgba(21, 48, 42, .16); }
+.seg-pick.quiet .btn.go:hover { background: #fff; color: var(--green-deep); }
+.seg-pick.quiet .btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+/* Tombol aksi sekunder berwarna merah pudar (mis. Isi pekerjaan terlewat). */
+.btn.soft-red { background: var(--red-wash); border-color: #e8c3b9; color: #8f2a16; }
+.btn.soft-red:hover { background: #f1cdc3; border-color: #d9a99c; }
 .btn.big { min-height: 52px; font-size: 17px; padding: 0 26px; }
 @media (pointer: coarse) { .nav a, .btn.small { min-height: 44px; } }
 .btn.link { border: 0; background: none; padding: 0 4px; min-height: 28px; color: var(--green-ink); text-decoration: underline; }
@@ -879,6 +889,14 @@ html[data-offline="on"] :is(.btn.go, .btn.stop, .btn.tunda, .btn.danger, button[
 .install-go:focus-visible, .install-x:focus-visible { outline: 3px solid var(--lime); outline-offset: -3px; }
 @keyframes pill-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { .install-pill { animation: none; } }
+/* Laptop/PC (penunjuk mouse): tidak ada bilah menu bawah, jadi tombol dan lembar pasang di pojok kanan bawah, bukan di tengah. */
+@keyframes pill-in-desk { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (pointer: fine) {
+  .install-pill { left: auto; right: 24px; bottom: 24px; transform: none; animation-name: pill-in-desk; }
+  .install-sheet { left: auto; right: 24px; bottom: 24px; margin: 0; }
+  .install-go { cursor: pointer; }
+}
+@media (pointer: fine) and (prefers-reduced-motion: reduce) { .install-pill { animation: none; } }
 
 /* Dialog "Instal aplikasi" yang terbuka sendiri pada kunjungan pertama (meniru dialog pasang bawaan Chrome). */
 .install-modal { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; background: rgba(8, 28, 22, .55); animation: modal-in .2s ease-out both; }

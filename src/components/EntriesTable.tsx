@@ -33,6 +33,7 @@ export function EntriesTable({
   emptyHint,
   requestEdit,
   allowCreate = true,
+  createRequest = 0,
   dimDone = false,
   onFinish,
   selectedId = null,
@@ -53,6 +54,8 @@ export function EntriesTable({
   /** Lets a sibling (the timer panel) open the correction dialog for an entry. */
   requestEdit?: { id: string; nonce: number } | null;
   allowCreate?: boolean;
+  /** Tombol "Isi pekerjaan terlewat" ada di luar tabel (kepala panel): tiap kenaikan angka ini membuka dialognya. */
+  createRequest?: number;
   /** Baris Selesai ditampilkan abu-abu (tidak terlalu pudar); tombol aksinya tetap jelas. */
   dimDone?: boolean;
   /** Akhiri pekerjaan yang sedang berjalan (hanya milik sendiri, hari ini). */
@@ -80,6 +83,9 @@ export function EntriesTable({
   useEffect(() => {
     if (requestEdit) setEditingId(requestEdit.id);
   }, [requestEdit]);
+  useEffect(() => {
+    if (createRequest > 0) setCreating(true);
+  }, [createRequest]);
 
   const rows = entries.map((e) => {
     const extra = (uploadedLinks[e.id] ?? []).filter((l) => !e.links.includes(l));

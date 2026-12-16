@@ -24,7 +24,12 @@ const standalone = () =>
   window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isAndroid = () => /android/i.test(navigator.userAgent);
+/** Laptop/PC: penunjuk berupa mouse. Di sini hanya Chrome/Edge yang bisa memasang (lewat dialog pasang bawaan); Safari/Firefox desktop tidak diajak. */
+const isDesktop = () => !window.matchMedia("(pointer: coarse)").matches;
 
+const LaptopIcon = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 20h20" /></svg>
+);
 const PhoneIcon = () => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M11 18.5h2" /></svg>
 );
@@ -79,7 +84,8 @@ function IosGuide() {
 }
 
 /**
- * Ajakan pasang aplikasi (hanya di layar sentuh, tidak di komputer). Saat pertama kali pengguna membuka situs, dialog
+ * Ajakan pasang aplikasi (HP/tablet dan laptop/PC dengan logika yang sama; di laptop hanya muncul bila Chrome/Edge sudah memberi
+ * dialog pasang bawaan, hasilnya pintasan di desktop/menu Start yang membuka web dalam jendela sendiri). Saat pertama kali pengguna membuka situs, dialog
  * "Instal aplikasi" terbuka sendiri (Android dan iPhone/iPad). Chrome melarang dialog pasang bawaan terbuka tanpa
  * ketukan, jadi dialog buatan kita yang tampil lebih dulu dan tombol Instal di dalamnya yang memanggil dialog bawaan.
  * Sesudah ditutup (Nanti / Instal / Mengerti) tidak terbuka sendiri lagi; yang tersisa hanya tombol pil di bawah.
@@ -96,7 +102,7 @@ export function InstallSheet() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (standalone() || snoozed() || !window.matchMedia("(pointer: coarse)").matches) return;
+    if (standalone() || snoozed()) return;
     // Beri waktu sebentar supaya tombol tidak menimpa tampilan pertama, dan supaya Chrome sempat memutuskan.
     const show = () => {
       if (!(window.__installPrompt || isIos() || isAndroid())) return;
@@ -116,6 +122,7 @@ export function InstallSheet() {
   }, []);
 
   if (!open) return null;
+  const desktop = isDesktop();
 
   const dismiss = () => {
     try { localStorage.setItem(SNOOZE_KEY, String(Date.now())); } catch { /* mode privat: muncul lagi di kunjungan berikut */ }
@@ -148,6 +155,18 @@ export function InstallSheet() {
     setHelp(isIos() ? "ios" : "menu");
   };
 
+  const manualSteps = desktop ? (
+    <ol className="install-steps">
+      <li><MenuIcon />Klik ikon Instal di ujung kanan kolom alamat, atau buka menu titik tiga browser</li>
+      <li><PlusIcon />Pilih Instal. Chrome: Transmisikan, simpan, dan bagikan &gt; Instal halaman. Edge: Aplikasi &gt; Instal situs ini</li>
+    </ol>
+  ) : (
+    <ol className="install-steps">
+      <li><MenuIcon />Buka menu titik tiga di Chrome</li>
+      <li><PlusIcon />Pilih Instal aplikasi atau Tambahkan ke layar utama</li>
+    </ol>
+  );
+
   if (welcome) {
     const ios = isIos();
     const steps = help ?? (ios ? "ios" : null);
@@ -166,12 +185,11 @@ export function InstallSheet() {
           {steps === "ios" ? (
             <IosGuide />
           ) : steps ? (
-            <ol className="install-steps">
-              <li><MenuIcon />Buka menu titik tiga di Chrome</li>
-              <li><PlusIcon />Pilih Instal aplikasi atau Tambahkan ke layar utama</li>
-            </ol>
+            manualSteps
           ) : (
-            <p>Pasang di layar utama supaya Productivity Dashboard Unit OCS terbuka seperti aplikasi: lebih cepat dan layar penuh.</p>
+            <p>{desktop
+              ? "Pasang di komputer supaya Productivity Dashboard Unit OCS terbuka dari ikon di desktop atau menu Start, dalam jendela sendiri."
+              : "Pasang di layar utama supaya Productivity Dashboard Unit OCS terbuka seperti aplikasi: lebih cepat dan layar penuh."}</p>
           )}
           <div className="install-dialog-actions">
             {steps ? (
@@ -194,15 +212,8 @@ export function InstallSheet() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="install-icon" src="/icons/icon-192.png" alt="" width={44} height={44} />
         <div className="install-text">
-          <h2 id="install-title">Pasang Productivity Dashboard Unit OCS di layar utama</h2>
-          {help === "ios" ? (
-            <IosGuide />
-          ) : (
-            <ol className="install-steps">
-              <li><MenuIcon />Buka menu titik tiga di Chrome</li>
-              <li><PlusIcon />Pilih Instal aplikasi atau Tambahkan ke layar utama</li>
-            </ol>
-          )}
+          <h2 id="install-title">{desktop ? "Pasang Productivity Dashboard Unit OCS di komputer" : "Pasang Productivity Dashboard Unit OCS di layar utama"}</h2>
+          {help === "ios" ? <IosGuide /> : manualSteps}
           <div className="install-actions">
             <button type="button" className="btn ghost small" data-offline-ok onClick={() => setHelp(null)}>Mengerti</button>
           </div>
@@ -214,7 +225,7 @@ export function InstallSheet() {
   return (
     <div className="install-pill no-print" role="group" aria-label="Pasang aplikasi">
       <button type="button" className="install-go" data-offline-ok onClick={() => void install()}>
-        <PhoneIcon />
+        {desktop ? <LaptopIcon /> : <PhoneIcon />}
         <span>{busy ? "Menyiapkan..." : "Install App"}</span>
       </button>
       <button type="button" className="install-x" data-offline-ok onClick={dismiss} aria-label="Sembunyikan ajakan pasang aplikasi">
