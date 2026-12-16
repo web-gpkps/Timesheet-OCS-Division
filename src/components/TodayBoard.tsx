@@ -173,7 +173,7 @@ export function TodayBoard({
                 Jam mulai
               </button>
             </div>
-            {showPerson && <ScopeToggle scope={scope} onChange={setScope} label="Cakupan pekerjaan hari ini" quiet />}
+            {showPerson && <ScopeToggle scope={scope} onChange={setScope} label="Cakupan pekerjaan hari ini" />}
             <span className="note">{shown.length} entri</span>
             <button type="button" className="btn small soft-red no-print no-present" onClick={() => setCreateNonce((n) => n + 1)}>
               Isi pekerjaan terlewat

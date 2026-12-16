@@ -1147,3 +1147,9 @@ body:not(:has(.tabbar)) .install-sheet, body:not(:has(.tabbar)) .install-pill { 
 .edit-mini:hover { background: #b42318; border-color: #b42318; }
 .edit-mini:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (pointer: coarse) { .edit-mini { min-height: 28px; padding: 0 12px; } }
+
+/* Pilihan periode (Harian/Mingguan/Bulanan/Tahunan, dan Semua di Riwayat): kapsul pudar yang sama dengan filter di kepala panel; yang aktif hanya terangkat putih. */
+.export-periods { gap: 2px; padding: 2px; border: 0; border-radius: 999px; background: var(--line-soft); overflow: visible; }
+.export-panel .export-periods button, .ring-period .export-periods button, .hist-period .export-periods button { border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-weight: 500; }
+.export-panel .export-periods button:hover, .ring-period .export-periods button:hover, .hist-period .export-periods button:hover { background: rgba(255, 255, 255, .55); color: var(--tarmac); }
+.export-panel .export-periods button.on, .ring-period .export-periods button.on, .hist-period .export-periods button.on { background: #fff; color: var(--green-deep); font-weight: 700; box-shadow: 0 1px 2px rgba(21, 48, 42, .16); }

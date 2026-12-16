@@ -104,7 +104,7 @@ export function EntriesTable({
     <>
       {allowCreate && (
         <div className="no-print no-present" style={{ display: "flex", justifyContent: "flex-end", padding: "0 18px 10px" }}>
-          <button className="btn small" onClick={() => setCreating(true)}>Isi pekerjaan terlewat</button>
+          <button className="btn small soft-red" onClick={() => setCreating(true)}>Isi pekerjaan terlewat</button>
         </div>
       )}
       {rows.length === 0 ? (
