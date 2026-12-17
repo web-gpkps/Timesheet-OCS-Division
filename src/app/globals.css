@@ -324,7 +324,10 @@ table.t tr.done .sub { color: #7a817c; }
 .rem-content { display: grid; gap: 4px; min-width: 0; }
 .remarks-box.compact :is(.rem-text, .rem-line) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .rem-text { min-width: 0; }
-.rem-toggle { justify-self: start; padding: 2px 0; border: 0; background: transparent; color: var(--green-ink); font: inherit; font-size: 12.5px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.rem-toggle { justify-self: start; padding: 0 9px; border: 1px solid var(--green-wash); border-radius: 999px; background: var(--green-wash); color: var(--green-ink); font: inherit; font-size: 11.5px; font-weight: 700; line-height: 18px; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.rem-toggle:hover { border-color: var(--green-ink); }
+.rem-toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@media (pointer: coarse) { .rem-toggle { min-height: 28px; padding: 1px 10px; } }
 .rem-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .rem-list li { display: grid; grid-template-columns: max-content max-content 1fr; gap: 6px; align-items: baseline; }
 .rem-when { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
