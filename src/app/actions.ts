@@ -21,6 +21,7 @@ import {
   appendEvidenceLink,
   attachProgressEvidence,
   createLeaveEntries,
+  continueAcrossMidnight,
   createManualEntry,
   deleteEntry,
   deleteProgress,
@@ -165,6 +166,21 @@ export async function continueEntryAction(id: string): Promise<ActionResult> {
     const parsed = validateStart({ activity: entry.activity, description: entry.description, todoId: plan?.id }, master.activities);
     if (!parsed.ok) return parsed;
     const result = await startEntry(user, { ...parsed.value, continuedFrom: entry.id });
+    if (!result.ok) return result;
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+/**
+ * Pekerjaan masih berjalan setelah lewat jam 12 malam dan pegawainya menjawab "masih dikerjakan": sesi disambung ke hari ini
+ * (lihat `continueAcrossMidnight`). Jawaban lain, lupa diakhiri, memakai Koreksi untuk mengisi jam selesai yang sebenarnya.
+ */
+export async function continueAcrossMidnightAction(id: string): Promise<ActionResult> {
+  const user = await requireUser();
+  if (typeof id !== "string" || !id) return failure("Pekerjaan tidak valid.");
+  return guarded(async () => {
+    const result = await continueAcrossMidnight(user, id);
     if (!result.ok) return result;
     refresh();
     return { ok: true as const };

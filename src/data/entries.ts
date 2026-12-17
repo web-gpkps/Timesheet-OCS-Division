@@ -48,7 +48,7 @@ import { INPUT_FIRST_ROW, INPUT_LAST_ROW, TAB } from "@/sheets/config";
 import { PAGE_READ, type CellValue, type RangeUpdate, type ReadOptions } from "@/sheets/transport";
 import { logAction, stamp } from "./log";
 import { readMaster } from "./master";
-import { adoptRunningTodo, loadTodosEarly, markTodoRunning, markTodoDone, markTodoOpen, syncTodoText } from "./todos";
+import { adoptRunningTodo, loadTodosEarly, markTodoRunning, markTodoDone, markTodoOpen, repointRunningTodo, syncTodoText } from "./todos";
 
 export type Result<T = void> =
   | { ok: true; value: T }
@@ -399,6 +399,65 @@ export function finishEntry(user: SessionUser, id: string, input: FinishInput): 
       logAction(user.name, "Selesai", entry.id, `${updated.hours} jam, ${input.status}`),
     ]);
     return { ok: true, value: carry };
+  });
+}
+
+/**
+ * Pekerjaan yang masih berjalan melewati jam 12 malam tidak dihentikan sendiri. Saat pegawainya menjawab "masih dikerjakan",
+ * sesi lama ditutup pukul 23:59:59 tanggal mulainya (status Selesai, digantikan) dan sesi lanjutan dibuka hari ini pukul 00:00:00
+ * (tertaut lewat `continuedFrom`), sehingga jam tiap hari tercatat di harinya dan waktu berjalan tetap tersambung. Bila ternyata lupa
+ * diakhiri, pegawai memakai Koreksi untuk mengisi jam selesai yang sebenarnya (alur lama, tidak diubah).
+ */
+export function continueAcrossMidnight(user: SessionUser, id: string): Promise<Result<string>> {
+  return serialized(async () => {
+    const { rows, entries } = await loadRows();
+    const entry = findById(entries, id);
+    if (!entry) return fail("Pekerjaan tidak ditemukan.");
+    if (entry.name !== user.name) return fail("Hanya pemilik pekerjaan yang bisa melanjutkannya.");
+    if (entry.endSecs !== null || entry.startSecs === null) return fail("Pekerjaan ini sudah selesai.");
+    const now = jakartaNow();
+    if (entry.date >= now.date) return fail("Pekerjaan ini dimulai hari ini; tidak perlu disambung.");
+
+    const row = firstFreeRow(rows);
+    if (row === null) return fail("Input Harian di Database penuh (3.000 baris). Hubungi admin.");
+
+    const endOfDay = 86_399;
+    const closedAt = Date.parse(`${entry.date}T23:59:59+07:00`);
+    const closed: Entry = {
+      ...entry,
+      endSecs: endOfDay,
+      hours: durationHours(entry.startSecs, endOfDay),
+      status: "Selesai",
+      endedAt: closedAt,
+      updatedAt: stamp(now.epoch),
+    };
+    const next: Entry = {
+      id: newId(),
+      row,
+      date: now.date,
+      name: user.name,
+      activity: entry.activity,
+      description: entry.description,
+      startSecs: 0,
+      endSecs: null,
+      hours: null,
+      status: "Proses",
+      links: [],
+      note: "",
+      startedAt: Date.parse(`${now.date}T00:00:00+07:00`),
+      endedAt: null,
+      updatedAt: stamp(now.epoch),
+      correctionReason: "",
+      source: "timer",
+      continuedFrom: entry.id,
+      progress: [],
+    };
+    await getTransport().writeRanges([...entryUpdates({ ...closed, id: entry.id }, entry.row), ...entryUpdates(next, row)]);
+    await alongsideLog([
+      repointRunningTodo(entry.id, next.id),
+      logAction(user.name, "Lanjut lewat tengah malam", next.id, `${entry.activity} — ${entry.description} (dari ${entry.date})`),
+    ]);
+    return { ok: true, value: next.id };
   });
 }
 

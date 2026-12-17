@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SelectionLink } from "./SelectionLink";
-import { finishAction, startAction } from "@/app/actions";
+import { continueAcrossMidnightAction, finishAction, startAction } from "@/app/actions";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, evidenceKindOf, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
 import { pastedFile } from "@/lib/paste-file";
-import { durationHours, formatClock, formatElapsed, formatHours, jakartaNow } from "@/lib/time";
+import { durationHours, formatClock, formatDateShort, formatElapsed, formatHours, jakartaNow } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
 import type { ProgressUpdate } from "@/domain/progress";
 import { Dialog, Field } from "./Dialog";
@@ -63,6 +63,7 @@ export function TimerPanel({
   const serverNow = useServerClock(serverEpoch);
   const start = useRunner();
   const finish = useRunner();
+  const roll = useRunner();
   const tabsRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   // Pilihan pekerjaan digulir ke kanan-kiri; yang terpilih selalu dibawa ke tampilan.
@@ -288,7 +289,7 @@ export function TimerPanel({
             ))}
           </div>
         )}
-        <ElapsedClock serverEpoch={serverEpoch} running={running} stale={stale} />
+        <ElapsedClock serverEpoch={serverEpoch} running={running} stale={false} />
         <p className="what">{running.activity}</p>
         <p className="sub">
           {running.description} · mulai {formatClock(running.startSecs)}
@@ -302,14 +303,24 @@ export function TimerPanel({
         )}
 
         {stale ? (
-          <div style={{ marginTop: 16 }}>
-            <p className="err" style={{ marginBottom: 10 }}>
-              Pekerjaan ini dimulai di hari sebelumnya dan belum ditutup. Isi jam selesai yang
-              sebenarnya lewat Koreksi.
+          <div className="midnight-ask" style={{ marginTop: 16 }} role="group" aria-label="Pekerjaan melewati tengah malam">
+            <p style={{ marginBottom: 10 }}>
+              <b>Pekerjaan ini melewati jam 12 malam.</b> Dimulai {formatDateShort(running.date)} pukul {formatClock(running.startSecs)} dan belum diakhiri.
+              Apakah masih dikerjakan sampai sekarang, atau lupa diakhiri?
             </p>
-            <button className="btn stop big" onClick={() => onCorrect(running.id)}>
-              Koreksi jam selesai
-            </button>
+            {roll.errors.form && <p className="err" role="alert" style={{ marginBottom: 10 }}>{roll.errors.form}</p>}
+            <div className="live-acts">
+              <button
+                className="btn go big"
+                disabled={roll.pending}
+                onClick={() => roll.run(() => continueAcrossMidnightAction(running.id), undefined, { success: "Pekerjaan dilanjutkan di hari ini, timer terus berjalan.", refreshOnError: true, refresh: false })}
+              >
+                {roll.pending ? "Menyambung…" : "Masih dikerjakan, lanjutkan"}
+              </button>
+              <button className="btn stop big" disabled={roll.pending} onClick={() => onCorrect(running.id)}>
+                Lupa diakhiri, isi jam selesai
+              </button>
+            </div>
           </div>
         ) : (
           <div className="live-acts" style={{ marginTop: 18 }}>

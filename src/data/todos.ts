@@ -176,6 +176,12 @@ export async function adoptRunningTodo(
   await logAction(owner, "Rencana", id, `${date} ${activity} — ${description} (dari Mulai pekerjaan)`);
 }
 
+/** Pekerjaan berjalan melewati tengah malam dan disambung sesi baru: rencana yang menaunginya ikut menunjuk sesi baru itu. */
+export async function repointRunningTodo(oldEntryId: string, newEntryId: string): Promise<void> {
+  const found = (await load()).find((p) => p.todo.entryId === oldEntryId && p.todo.status === "Berjalan");
+  if (found) await setStatus(found.row, "Berjalan", newEntryId);
+}
+
 /** Work paused or its entry removed: the plan goes back on the list so it can be restarted. */
 export async function markTodoOpen(entryId: string, early?: Promise<Positioned[]>): Promise<boolean> {
   const found = (await (early ?? load())).find((p) => p.todo.entryId === entryId);
