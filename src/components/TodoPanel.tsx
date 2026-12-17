@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { addAndStartTodoAction, addTodoAction, cancelTodoAction, startAction } from "@/app/actions";
+import { orderTodos } from "@/domain/todo-order";
 import { MAX_PLAN_DAYS_AHEAD } from "@/domain/validate";
 import { addDays, formatDateShort } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
@@ -66,12 +67,8 @@ export function TodoList({
   }, [confirmId]);
 
   const visible = todos.filter((t) => t.status !== "Batal" && t.date <= today);
-  // Urutan kartu: yang belum mulai paling atas (rencana terbaru di atas sendiri), lalu yang berjalan, lalu yang selesai.
-  const ordered = [
-    ...visible.filter((t) => t.status === "Belum").reverse(),
-    ...visible.filter((t) => t.status === "Berjalan"),
-    ...visible.filter((t) => t.status === "Selesai"),
-  ];
+  // Urutan kartu: berjalan paling atas, lalu Tertunda, lalu rencana yang menunggu Mulai (terbaru di atas), selesai paling bawah.
+  const ordered = orderTodos(visible);
   const doneCount = visible.filter((t) => t.status === "Selesai").length;
   const upcoming = todos
     .filter((t) => t.status === "Belum" && t.date > today)
