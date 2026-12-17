@@ -109,6 +109,8 @@ export function validateEntry(
   raw: unknown,
   activities: readonly Activity[],
   today: string,
+  /** Akun tertentu boleh mengosongkan alasan (lihat `canSkipReason`). Alasan yang diisi tetap divalidasi panjangnya. */
+  reasonOptional = false,
 ): Validated<EntryInput> {
   const errors: FieldErrors = {};
   if (!isRecord(raw)) return { ok: false, errors: { form: "Data tidak valid." } };
@@ -155,7 +157,7 @@ export function validateEntry(
   const note = str(raw.note);
   if (note.length > MAX_NOTE) errors.note = `Catatan maksimal ${MAX_NOTE} karakter.`;
   const reason = str(raw.reason);
-  if (!reason) errors.reason = "Alasan wajib diisi agar perubahan bisa dipertanggungjawabkan.";
+  if (!reason && !reasonOptional) errors.reason = "Alasan wajib diisi agar perubahan bisa dipertanggungjawabkan.";
   else if (reason.length > MAX_REASON) errors.reason = `Alasan maksimal ${MAX_REASON} karakter.`;
 
   if (Object.keys(errors).length) return { ok: false, errors };

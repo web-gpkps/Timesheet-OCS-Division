@@ -8,6 +8,7 @@ import { DayWatch } from "./DayWatch";
 import { EntriesTable } from "./EntriesTable";
 import type { EntryRow } from "./EntryDialogs";
 import { MobileCollapse } from "./MobileCollapse";
+import { LeaveDialog } from "./LeaveDialog";
 import { ScopeToggle, type Scope } from "./ScopeToggle";
 import { Ribbon, type RibbonLane } from "./Ribbon";
 import { TimerPanel, type RunningInfo } from "./TimerPanel";
@@ -80,6 +81,7 @@ export function TodayBoard({
   const [scope, setScope] = useState<Scope>(canSeeTeam ? "mine" : "all");
   const [urutan, setUrutan] = useState<Urutan>("selesai");
   const [createNonce, setCreateNonce] = useState(0);
+  const [leaving, setLeaving] = useState(false);
   const scoped = scope === "mine" ? entries.filter((e) => e.name === viewerName) : entries;
   const shown = urutkan(scoped, urutan);
   const [requestEdit, setRequestEdit] = useState<{ id: string; nonce: number } | null>(null);
@@ -175,6 +177,9 @@ export function TodayBoard({
             </div>
             {showPerson && <ScopeToggle scope={scope} onChange={setScope} label="Cakupan pekerjaan hari ini" />}
             <span className="note">{shown.length} entri</span>
+            <button type="button" className="btn small no-print no-present" onClick={() => setLeaving(true)}>
+              Tidak masuk
+            </button>
             <button type="button" className="btn small soft-red no-print no-present" onClick={() => setCreateNonce((n) => n + 1)}>
               Isi pekerjaan terlewat
             </button>
@@ -198,11 +203,13 @@ export function TodayBoard({
             createRequest={createNonce}
             onFinish={requestFinish}
             allowContinue
+            reasonOptional={pauseNoteOptional}
             selectedId={selected?.id ?? null}
             onSelectRunning={setSelectedId}
           />
         </div>
       </section>
+      <LeaveDialog open={leaving} onClose={() => setLeaving(false)} today={today} />
     </div>
   );
 }

@@ -42,6 +42,21 @@ test("Jan 2027 has 19 working days with the two holidays removed (matches the wo
   assert.equal(networkDays("2027-01-01", "2027-01-31", new Set()), 21);
 });
 
+test("tidak masuk mengurangi acuan jam tanpa menambah output pekerjaan selesai", () => {
+  const work = entry({ id: "work", hours: 2 });
+  const leave = entry({
+    id: "leave", date: "2027-01-05", hours: 6, status: "Selesai", source: "manual",
+    group: "0. Tidak bekerja", kind: "Tidak bekerja", description: "Sakit",
+  });
+  const report = rangeReport([work, leave], [people[1]!], new Set(), {}, [], "2027-01-04", "2027-01-05");
+  const details = kpiDetails([work, leave], [people[1]!], "2027-01-04", "2027-01-05");
+  assert.equal(report.total.effective, 6);
+  assert.equal(report.total.recorded, 2);
+  assert.equal(report.doneCount, 1);
+  assert.equal(report.people[0]!.done, 1);
+  assert.deepEqual(details.done.map((e) => e.id), ["work"]);
+});
+
 test("monthly report: hours, leave, planned vs ad hoc, FTE", () => {
   const entries = [
     entry({ hours: 5, endSecs: 13 * 3600 }),

@@ -37,4 +37,19 @@ describe("toMergedRow: progress dan bukti ikut semua sesi", () => {
     assert.equal(row.progress.length, 1);
     assert.equal(row.progress[0]!.owner, undefined);
   });
+
+  it("catatan dan alasan sesi lama tetap tersedia tanpa mengubah isian editor sesi terakhir", () => {
+    const first = view({
+      id: "a", date: "2026-12-13", status: "Tertunda", note: "Menunggu balasan",
+      source: "koreksi", correctionReason: "Jam selesai diperbaiki", updatedAt: "2026-12-13 10:00:00",
+    });
+    const second = view({ id: "b", note: "Sudah dikonfirmasi", continuedFrom: "a" });
+    const row = toMergedRow(second, [first], fmt, (d) => d);
+    assert.equal(row.note, "Sudah dikonfirmasi");
+    assert.equal(row.correctionReason, "");
+    assert.deepEqual(row.previousRemarks, [{
+      id: "a", date: "2026-12-13", note: "Menunggu balasan", source: "koreksi",
+      correctionReason: "Jam selesai diperbaiki", updatedAt: "2026-12-13 10:00:00",
+    }]);
+  });
 });

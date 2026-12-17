@@ -315,11 +315,24 @@ table.t .sub { color: var(--muted); font-size: 12.5px; }
 table.t tr.running td { background: var(--amber-wash); }
 /* Pekerjaan Selesai di "Pekerjaan hari ini": abu-abu yang masih terbaca jelas; kolom aksi dan bukti tidak dipudarkan agar mudah diedit. */
 table.t tr.done td { background: #f1f3f1; }
-table.t tr.done td:not(.links):not(:has(.row-acts)) { color: #646b66; }
+table.t tr.done td:not(.remarks):not(:has(.row-acts)) { color: #646b66; }
 table.t tr.done td b { color: #5b625d; }
 table.t tr.done .sub { color: #7a817c; }
 .clip { max-width: 360px; overflow-wrap: anywhere; }
-.links a { display: inline-block; margin-right: 8px; }
+.remarks { min-width: 240px; max-width: 360px; overflow-wrap: anywhere; }
+.remarks-box { display: grid; gap: 4px; font-size: 13.5px; }
+.rem-content { display: grid; gap: 4px; min-width: 0; }
+.remarks-box.compact :is(.rem-text, .rem-line) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.rem-text { min-width: 0; }
+.rem-toggle { justify-self: start; padding: 2px 0; border: 0; background: transparent; color: var(--green-ink); font: inherit; font-size: 12.5px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.rem-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.rem-list li { display: grid; grid-template-columns: max-content max-content 1fr; gap: 6px; align-items: baseline; }
+.rem-when { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rem-when small { display: block; font-size: 11px; }
+.rem-pct { color: var(--green-ink); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rem-line { color: var(--muted); font-size: 12.5px; }
+.rem-line b { font-weight: 600; }
+.ev-count { margin: 0 0 12px; color: var(--muted); }
 /* Di ponsel `table.t.cards` menjadi daftar kartu: label kolom dari td[data-label], sel `.act` (aksi) lebar penuh di bawah.
    Gaya inline lama (white-space/flex-wrap nowrap) dikalahkan dengan !important agar komponen lama ikut rapi. */
 @media (max-width: 640px) {
@@ -335,7 +348,7 @@ table.t tr.done .sub { color: #7a817c; }
   table.t.cards td:not([data-label])::before { content: none; }
   table.t.cards td:empty { display: none; }
   table.t.cards td.num { text-align: left; }
-  table.t.cards td.clip { max-width: none; }
+  table.t.cards td.clip, table.t.cards td.remarks { max-width: none; min-width: 0; }
   table.t.cards td.act { padding-top: 10px; }
   table.t.cards td.act .row { flex-wrap: wrap !important; gap: 8px !important; }
   table.t.cards td.act .btn { flex: 1 1 auto; }
@@ -670,7 +683,6 @@ td.short { background: var(--amber-wash); }
 .pbar > i { display: block; height: 100%; background: var(--green); }
 .pmini { display: flex; align-items: center; gap: 8px; margin-top: 4px; min-width: 0; }
 .pmini > b { font-size: 12.5px; color: var(--green-ink); font-variant-numeric: tabular-nums; flex: none; white-space: nowrap; }
-.pmini .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 400px) { .plist .acts .btn { padding: 0 4px; font-size: 12px; } .plist .acts .opt { display: none; } }
 
 /* ── Tabel kelompok kegiatan yang bisa dibuka (Rekap > Laporan Direksi) ── */
@@ -766,12 +778,6 @@ th.gcol .glegend .sw.abk { width: 3px; height: 11px; margin: 0 5px 0 2px; vertic
 th.gcol .glegend { flex-wrap: nowrap; white-space: nowrap; }
 
 /* Riwayat: bukti lebih dari satu dipadatkan jadi satu tombol, daftar lengkap di dialog */
-.links .links-btn { white-space: nowrap; }
-.links .links-btn .cnt { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 999px; background: var(--green-wash); color: var(--green-ink); font-size: 12px; line-height: 18px; text-align: center; }
-.links-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.links-list li { display: grid; gap: 1px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: var(--r); background: #fff; }
-.links-list a { font-weight: 600; }
-.links-list .sub { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
 /* ── f2-today ── */
 /* Paket f2 (Hari ini) menulis aturan baru hanya di antara penanda ini dan penanda f3-entries. */
 /* Jangan mengubah aturan di atas penanda; pakai token :root yang ada, tanpa warna hex baru. */

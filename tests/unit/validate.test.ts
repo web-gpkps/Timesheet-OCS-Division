@@ -294,3 +294,17 @@ test("R17/R57: an activity in use by an entry or an open plan cannot be deleted"
   assert.equal(activityInUse("Batal", entries, todos), null);
   assert.equal(activityInUse("Kosong", entries, todos), null);
 });
+
+test("alasan boleh kosong hanya untuk akun yang diizinkan (Agatha, Melisa), selainnya tetap wajib", async () => {
+  const { canSkipReason } = await import("../../src/domain/access");
+  assert.equal(canSkipReason({ name: "Melisa Zahara" }), true);
+  assert.equal(canSkipReason({ name: "Agatha Tri Daryanti" }), true);
+  assert.equal(canSkipReason({ name: "Safitri" }), false);
+  assert.equal(canSkipReason({ name: "Melisa Zahara", test: true }), false);
+  const empty = { ...valid, reason: " " };
+  const optional = validateEntry(empty, activities, "2027-01-04", true);
+  assert.equal(optional.ok, true);
+  if (optional.ok) assert.equal(optional.value.reason, "");
+  assert.equal(validateEntry(empty, activities, "2027-01-04", false).ok, false);
+  assert.equal(validateEntry({ ...valid, reason: "x".repeat(301) }, activities, "2027-01-04", true).ok, false); // yang diisi tetap dibatasi
+});

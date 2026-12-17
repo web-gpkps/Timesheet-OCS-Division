@@ -108,7 +108,7 @@ export function rangeReport(
         utilisation: effective === 0 ? null : recorded / effective,
         planned: sum((e) => e.kind === "Rencana kerja"),
         adhoc: sum((e) => e.kind === "Di luar rencana"),
-        done: own.filter((e) => e.status === "Selesai" && !e.superseded).length,
+        done: own.filter((e) => e.kind !== "Tidak bekerja" && e.status === "Selesai" && !e.superseded).length,
       };
     });
 
@@ -261,7 +261,7 @@ export function kpiDetails(
   return {
     plan: pick((e) => names.has(e.name) && e.hours !== null && e.kind === "Rencana kerja"),
     adhoc: pick((e) => names.has(e.name) && e.hours !== null && e.kind === "Di luar rencana"),
-    done: pick((e) => names.has(e.name) && e.status === "Selesai" && !e.superseded),
+    done: pick((e) => names.has(e.name) && e.kind !== "Tidak bekerja" && e.status === "Selesai" && !e.superseded),
     delayed: pick((e) => e.status === "Tertunda" && !e.superseded),
     analyst: pick((e) => worked(e) && e.jabatan.includes("Analyst")),
   };

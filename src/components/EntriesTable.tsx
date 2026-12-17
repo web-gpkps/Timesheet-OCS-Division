@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { formatDateShort, formatHours } from "@/lib/time";
 import type { ActivityOption } from "./ActivitySelect";
 import { continueEntryAction } from "@/app/actions";
-import { Dialog } from "./Dialog";
-import { ProgressDialog, ProgressMini } from "./ProgressLog";
+import { ProgressDialog, Remarks } from "./ProgressLog";
 import { scrollToTimerOnPhone } from "@/lib/scroll-timer";
 import { useRunner } from "./use-runner";
 import {
@@ -14,7 +13,6 @@ import {
   EntryEditor,
   EvidenceDialog,
   entryTimeRange,
-  evidenceLabels,
   type EntryRow,
   type EvidenceLabelKind,
 } from "./EntryDialogs";
@@ -39,6 +37,7 @@ export function EntriesTable({
   selectedId = null,
   onSelectRunning,
   allowContinue = false,
+  reasonOptional = false,
 }: {
   entries: readonly EntryRow[];
   activities: readonly ActivityOption[];
@@ -66,6 +65,8 @@ export function EntriesTable({
   onSelectRunning?: (id: string) => void;
   /** Tampilkan tombol Teruskan pada pekerjaan Tertunda milik sendiri (membuka timer baru untuk pekerjaan yang sama). */
   allowContinue?: boolean;
+  /** Alasan Koreksi / Isi pekerjaan terlewat boleh kosong (akun tertentu; server memeriksa lagi). */
+  reasonOptional?: boolean;
 }) {
   const cont = useRunner();
   const [continuingId, setContinuingId] = useState<string | null>(null);
@@ -75,7 +76,6 @@ export function EntriesTable({
   const [evidenceId, setEvidenceId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [progressId, setProgressId] = useState<string | null>(null);
-  const [linksId, setLinksId] = useState<string | null>(null);
   // Links this browser just uploaded, until the server's data includes them.
   const [uploadedLinks, setUploadedLinks] = useState<Record<string, string[]>>({});
   const [uploadedKinds, setUploadedKinds] = useState<Record<string, EvidenceLabelKind>>({});
@@ -124,7 +124,7 @@ export function EntriesTable({
                 <th>Pekerjaan</th>
                 <th className="num">Durasi</th>
                 <th>Status</th>
-                <th>Bukti</th>
+                <th>Remarks</th>
                 <th className="no-print"><span className="sr-only">Aksi</span></th>
               </tr>
             </thead>
@@ -184,35 +184,24 @@ export function EntriesTable({
                         </button>
                       )}
                     </div>
-                    <ProgressMini items={e.progress} done={e.status === "Selesai"} />
-                    {e.note && <div className="sub">Catatan: {e.note}</div>}
-                    {e.source === "koreksi" && (
-                      <div className="sub" title={e.updatedAt}>Dikoreksi: {e.correctionReason}</div>
-                    )}
-                    {e.source === "manual" && e.correctionReason && (
-                      <div className="sub" title={e.updatedAt}>Diisi manual: {e.correctionReason}</div>
-                    )}
                   </td>
                   <td data-label="Durasi" className="num">{e.hours === null ? "—" : formatHours(e.hours)}</td>
                   <td data-label="Status"><span className={`mark ${e.status.toLowerCase()}`}>{e.status}</span></td>
-                  <td data-label="Bukti" className="links">
-                    {e.links.length === 0 ? (
-                      <span className="sub">Belum ada</span>
-                    ) : e.links.length === 1 ? (
-                      <a href={e.links[0]} target="_blank" rel="noopener noreferrer" aria-label={`${evidenceLabels(e.links, uploadedKinds)[0]}, ${rowContext(e)}`}>
-                        {evidenceLabels(e.links, uploadedKinds)[0]}
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn small links-btn"
-                        aria-label={`${e.links.length} bukti, ${rowContext(e)}`}
-                        onClick={() => setLinksId(e.id)}
-                        title="Lihat semua bukti"
-                      >
-                        Bukti <span className="cnt">{e.links.length}</span>
-                      </button>
-                    )}
+                  <td data-label="Remarks" className="remarks">
+                    <Remarks
+                      entryDate={e.date}
+                      items={e.progress}
+                      note={e.note}
+                      previousRemarks={e.previousRemarks}
+                      done={e.status === "Selesai"}
+                      extra={
+                        e.source === "koreksi"
+                          ? { label: "Dikoreksi", text: e.correctionReason, title: e.updatedAt }
+                          : e.source === "manual" && e.correctionReason
+                            ? { label: "Diisi manual", text: e.correctionReason, title: e.updatedAt }
+                            : null
+                      }
+                    />
                   </td>
                   <td className="act no-print">
                     <div className="row-acts">
@@ -241,8 +230,16 @@ export function EntriesTable({
                               {e.progress.length > 0 && <span className="cnt">{e.progress.length}</span>}
                             </button>
                           )}
-                          {canChange(e) && (
-                            <button className="btn small" aria-label={`Upload evidence ${rowContext(e)}`} onClick={() => setEvidenceId(e.id)}>Upload Evidence</button>
+                          {(canChange(e) || e.links.length > 0) && (
+                            <button
+                              className="btn small"
+                              aria-label={`${canChange(e) ? "Upload evidence" : "Lihat evidence"}${e.links.length > 0 ? `, ${e.links.length} terlampir` : ""}, ${rowContext(e)}`}
+                              title={e.links.length > 0 ? `${e.links.length} evidence terlampir` : undefined}
+                              onClick={() => setEvidenceId(e.id)}
+                            >
+                              {canChange(e) ? "Upload Evidence" : "Evidence"}
+                              {e.links.length > 0 && <span className="cnt">{e.links.length}</span>}
+                            </button>
                           )}
                         </div>
                         {canChange(e) && (
@@ -270,6 +267,7 @@ export function EntriesTable({
         today={today}
         peopleChoices={canEditAll ? editableNames : []}
         defaultName={viewerName}
+        reasonOptional={reasonOptional}
         canContinue={(() => { const e = byId(editingId); return !!e && !!allowContinue && (e.status === "Selesai" || e.status === "Tertunda") && e.name === viewerName && e.endSecs !== null; })()}
       />
       <ProgressDialog
@@ -278,28 +276,9 @@ export function EntriesTable({
         today={today}
         onClose={() => setProgressId(null)}
       />
-      <Dialog
-        open={linksId !== null}
-        onClose={() => setLinksId(null)}
-        title="Bukti pekerjaan"
-        description={byId(linksId)?.description}
-        footer={<button className="btn" onClick={() => setLinksId(null)}>Tutup</button>}
-      >
-        <ol className="links-list">
-          {(() => {
-            const links = byId(linksId)?.links ?? [];
-            const labels = evidenceLabels(links, uploadedKinds);
-            return links.map((l, i) => (
-              <li key={l}>
-                <a href={l} target="_blank" rel="noopener noreferrer">{labels[i]}</a>
-                <span className="sub">{l}</span>
-              </li>
-            ));
-          })()}
-        </ol>
-      </Dialog>
       <EvidenceDialog
         entry={byId(evidenceId)}
+        readOnly={(() => { const e = byId(evidenceId); return e ? !canChange(e) : false; })()}
         onClose={() => setEvidenceId(null)}
         kinds={uploadedKinds}
         onUploaded={(id, url, kind) => {

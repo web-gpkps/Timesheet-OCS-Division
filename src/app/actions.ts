@@ -20,6 +20,7 @@ import {
   addProgress,
   appendEvidenceLink,
   attachProgressEvidence,
+  createLeaveEntries,
   createManualEntry,
   deleteEntry,
   deleteProgress,
@@ -40,8 +41,9 @@ import { completeSourceOfEntry } from "@/data/selesai-otomatis";
 import { carryOverTertunda } from "@/data/tertunda";
 import { cancelTodo, createTodo, purgeTestTodos, readTodosFresh } from "@/data/todos";
 import { validateProgress } from "@/domain/progress";
+import { validateLeave } from "@/domain/leave";
 import { AGENDA_STATUSES, type AgendaStatus } from "@/domain/jadwal";
-import { canPauseWithoutNote, isManager } from "@/domain/access";
+import { canPauseWithoutNote, canSkipReason, isManager } from "@/domain/access";
 import { ROLE_LABEL, type Role } from "@/domain/types";
 import { TEST_ACCOUNT_NAME } from "@/domain/test-account";
 import {
@@ -240,11 +242,28 @@ export async function manualEntryAction(raw: unknown): Promise<ActionResult> {
   const user = await requireUser();
   return guarded(async () => {
     const master = await readMaster();
-    const parsed = validateEntry(raw, master.activities, todayJakarta());
+    const parsed = validateEntry(raw, master.activities, todayJakarta(), canSkipReason(user));
     if (!parsed.ok) return parsed;
     const result = await createManualEntry(user, parsed.value);
     if (!result.ok) return result;
     if (parsed.value.status === "Tertunda") await carryOverTertunda(result.value);
+    refresh();
+    return { ok: true as const };
+  });
+}
+
+/** Menu "Tidak masuk": tandai sakit/cuti/izin untuk hari ini dan hari-hari sebelumnya. Hari itu tidak dihitung sebagai hari kosong. */
+export async function leaveAction(raw: unknown): Promise<ActionResult> {
+  const user = await requireUser();
+  return guarded(async () => {
+    const parsed = validateLeave(raw, todayJakarta());
+    if (!parsed.ok) return parsed;
+    const master = await readMaster();
+    const activity = master.activities.find((a) => a.group.startsWith("0"));
+    if (!activity) return failure("Kegiatan \"Cuti / izin / sakit\" belum ada di daftar Kegiatan. Hubungi admin.");
+    const result = await createLeaveEntries(user, { ...parsed.value, activity: activity.name, holidays: new Set(master.holidays.map((h) => h.date)) });
+    if (!result.ok) return result;
+    if (result.value === 0) return failure("Semua hari kerja pada rentang itu sudah ditandai atau hari libur. Tidak ada yang perlu ditambah.", "from");
     refresh();
     return { ok: true as const };
   });
@@ -255,7 +274,7 @@ export async function updateEntryAction(id: string, raw: unknown): Promise<Actio
   if (typeof id !== "string" || !id) return failure("Pekerjaan tidak valid.");
   return guarded(async () => {
     const master = await readMaster();
-    const parsed = validateEntry(raw, master.activities, todayJakarta());
+    const parsed = validateEntry(raw, master.activities, todayJakarta(), canSkipReason(user));
     if (!parsed.ok) return parsed;
     const result = await updateEntry(user, id, parsed.value);
     if (!result.ok) return result;
@@ -310,7 +329,10 @@ export async function addTodoAction(raw: unknown): Promise<ActionResult> {
     const master = await readMaster();
     const parsed = validateTodo(raw, master.activities, todayJakarta());
     if (!parsed.ok) return parsed;
-    await createTodo(user, parsed.value);
+    const created = await createTodo(user, parsed.value);
+    if (created.existing) {
+      return failure(`Rencana yang sama sudah ada di daftar (${created.date}). Tidak dibuat ganda; gunakan Mulai pada rencana itu.`, "description");
+    }
     refresh();
     return { ok: true as const };
   });

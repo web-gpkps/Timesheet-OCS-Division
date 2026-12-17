@@ -4,7 +4,7 @@ import { HistoryFilters } from "@/components/HistoryFilters";
 import type { Periode } from "@/components/PeriodFields";
 import { readEntries, readEntriesAll } from "@/data/entries";
 import { readMaster } from "@/data/master";
-import { canSeeTestData, isAdmin, isManagerUser } from "@/domain/access";
+import { canSeeTestData, canSkipReason, isAdmin, isManagerUser } from "@/domain/access";
 import { ENTRY_STATUSES } from "@/domain/types";
 import { toMergedRow } from "@/domain/to-row";
 import { headers } from "next/headers";
@@ -84,6 +84,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Sear
         today={today}
         viewerName={user.name}
         canEditAll={isAdmin(user.role)}
+        reasonOptional={canSkipReason(user)}
         editableNames={master.people.filter((p) => p.active && p.role).map((p) => p.name)}
         excelFilter={new URLSearchParams({ ...(person && { nama: person }), ...(status && { status }) }).toString()}
         month={month}

@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { cache } from "react";
 import type { SessionUser, Todo, TodoStatus } from "@/domain/types";
 import { isTestName } from "@/domain/test-account";
+import { findOpenDuplicate } from "@/domain/todo-dup";
 import type { TodoInput } from "@/domain/validate";
 import { getTransport } from "@/sheets";
 import { TAB } from "@/sheets/config";
@@ -64,16 +65,22 @@ export async function readTodosFresh(): Promise<Todo[]> {
 
 const newId = (): string => `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 
+/**
+ * Bila rencana terbuka yang sama (kegiatan dan uraian) sudah ada, tidak dibuat lagi: yang lama dikembalikan dengan `existing: true`
+ * (kegiatan yang sama dikerjakan lagi tidak boleh menumpuk jadi rencana kembar di daftar).
+ */
 export async function createTodo(
   user: SessionUser,
   input: TodoInput,
-): Promise<{ ok: true; id: string }> {
+): Promise<{ ok: true; id: string; existing: boolean; date: string }> {
+  const dup = findOpenDuplicate((await load()).map((p) => p.todo), user.name, input);
+  if (dup) return { ok: true, id: dup.id, existing: true, date: dup.date };
   const id = newId();
   await getTransport().appendRows(TAB.todo, [
     [id, input.date, user.name, input.activity, input.description, "Belum", "", stamp()],
   ]);
   await logAction(user.name, "Rencana", id, `${input.date} ${input.activity} — ${input.description}`);
-  return { ok: true, id };
+  return { ok: true, id, existing: false, date: input.date };
 }
 
 async function setStatus(row: number, status: TodoStatus, entryId: string): Promise<void> {

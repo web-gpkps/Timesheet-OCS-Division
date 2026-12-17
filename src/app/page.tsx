@@ -170,8 +170,14 @@ export default async function TodayPage() {
   const byDay = new Map<string, DaySummary>();
   for (const e of views) {
     if (e.name !== user.name || !e.date) continue;
-    const d = byDay.get(e.date) ?? { date: e.date, hours: 0, jobs: 0, done: 0, tertunda: 0 };
-    if (e.hours !== null && e.kind !== "Tidak bekerja") d.hours += e.hours;
+    const d = byDay.get(e.date) ?? { date: e.date, hours: 0, jobs: 0, done: 0, tertunda: 0, leave: 0 };
+    // Hari tidak masuk (sakit/cuti/izin): jamnya mengurangi acuan hari itu, bukan menambah jam kerja atau jumlah pekerjaan.
+    if (e.kind === "Tidak bekerja") {
+      d.leave += e.hours ?? 0;
+      byDay.set(e.date, d);
+      continue;
+    }
+    if (e.hours !== null) d.hours += e.hours;
     // Sesi yang sudah digantikan lanjutannya tidak dihitung lagi sebagai pekerjaan sendiri (jamnya tetap masuk di atas).
     if (e.superseded) {
       byDay.set(e.date, d);

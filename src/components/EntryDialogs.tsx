@@ -12,6 +12,7 @@ import {
   updateEntryAction,
 } from "@/app/actions";
 import type { ProgressUpdate } from "@/domain/progress";
+import type { SessionRemark } from "@/domain/to-row";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
 import { pastedFile } from "@/lib/paste-file";
@@ -42,6 +43,7 @@ export interface EntryRow {
   correctionReason: string;
   updatedAt: string;
   progress: readonly ProgressUpdate[];
+  previousRemarks?: readonly SessionRemark[];
   /** Pekerjaan ini melanjutkan sesi sebelumnya: rincian jam tiap sesi (terlama dulu), sesi lama tidak tampil sebagai baris sendiri. */
   sessions?: readonly string[];
 }
@@ -75,7 +77,7 @@ export function evidenceLabels(links: readonly string[], known: Readonly<Record<
   });
 }
 
-/** Create an entry after the fact, or correct an existing one. Either way a reason is required. */
+/** Create an entry after the fact, or correct an existing one. Either way a reason is required (optional for the accounts in `canSkipReason`). */
 export function EntryEditor({
   open,
   onClose,
@@ -85,6 +87,7 @@ export function EntryEditor({
   peopleChoices,
   defaultName,
   canContinue = false,
+  reasonOptional = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -96,6 +99,8 @@ export function EntryEditor({
   defaultName: string;
   /** Pekerjaan Selesai atau Tertunda milik sendiri bisa dilanjutkan dengan timer baru. */
   canContinue?: boolean;
+  /** Akun tertentu (Agatha, Melisa) boleh mengosongkan alasan. Server memeriksa lagi; ini hanya label. */
+  reasonOptional?: boolean;
 }) {
   const { pending, errors, run, clear } = useRunner();
   const cont = useRunner();
@@ -257,7 +262,7 @@ export function EntryEditor({
           <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
         </Field>
         <Field
-          label="Alasan (wajib)"
+          label={reasonOptional ? "Alasan (opsional)" : "Alasan (wajib)"}
           error={errors.reason}
           hint={entry ? "Mengapa data ini diubah? Contoh: lupa menekan Akhiri pekerjaan, jam sebenarnya 10:30." : "Mengapa tidak dicatat dengan tombol Mulai?"}
         >
@@ -410,6 +415,7 @@ export function EvidenceDialog({
   onClose,
   onUploaded,
   kinds,
+  readOnly = false,
 }: {
   entry: Pick<EntryRow, "id" | "activity" | "description" | "links"> | null;
   update?: { at: string; text: string; links: readonly string[] } | null;
@@ -418,6 +424,8 @@ export function EvidenceDialog({
   onUploaded?: (entryId: string, url: string, kind: EvidenceLabelKind) => void;
   /** Kind of the links added from this browser, for labels the stored URL cannot give. */
   kinds?: Readonly<Record<string, EvidenceLabelKind>>;
+  /** Hanya melihat evidence yang terlampir (pegawai lain di tampilan tim); tanpa form upload. */
+  readOnly?: boolean;
 }) {
   const link = useRunner();
   const [tab, setTab] = useState<EvidenceTab>("photo");
@@ -526,7 +534,7 @@ export function EvidenceDialog({
     <Dialog
       open={entry !== null}
       onClose={onClose}
-      title={update ? "Upload evidence progress" : "Bukti pekerjaan"}
+      title={update ? "Upload evidence progress" : readOnly ? "Evidence terlampir" : "Upload evidence"}
       description={entry ? (update ? `Update progress: ${update.text}` : `${entry.activity}: ${entry.description}`) : undefined}
       footer={<button className="btn" onClick={onClose}>Tutup</button>}
     >
@@ -544,7 +552,12 @@ export function EvidenceDialog({
           ))}
         </ul>
       )}
-      {!outcome && (
+      {!outcome && entry && !update && (
+        <p className="ev-count">
+          {shown.length > 0 ? <><b>{shown.length}</b> evidence terlampir</> : "Belum ada evidence terlampir."}
+        </p>
+      )}
+      {!outcome && !readOnly && (
         <>
       {entry && update && shown.length > 0 && !uploaded && (
         <p className="banner warn" role="note" style={{ marginBottom: 14 }}>
@@ -552,10 +565,8 @@ export function EvidenceDialog({
           akan <b>menggantikan</b> yang sudah ada.
         </p>
       )}
-      {entry && shown.length === 0 && (
-        <p className="note" style={{ marginBottom: 12 }}>
-          {update ? "Belum ada evidence untuk update ini. Evidence bersifat opsional." : "Belum ada bukti untuk pekerjaan ini."}
-        </p>
+      {entry && update && shown.length === 0 && (
+        <p className="note" style={{ marginBottom: 12 }}>Belum ada evidence untuk update ini. Evidence bersifat opsional.</p>
       )}
 
       {/* Tombol pilihan biasa (aria-pressed), bukan role=tab: tanpa janji panah/panel yang tidak ada. */}

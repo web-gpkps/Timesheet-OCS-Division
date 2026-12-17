@@ -11,6 +11,8 @@ export interface DaySummary {
   jobs: number;
   done: number;
   tertunda: number;
+  /** Jam hari tidak masuk (sakit/cuti/izin) pada hari itu; mengurangi acuan jam. */
+  leave: number;
 }
 
 /** Awal dan akhir rentang menurut pilihan periode; null bila isiannya belum lengkap. */
@@ -59,8 +61,13 @@ export function RingkasanPeriode({
   const countFrom = range && firstDate && firstDate > range.from ? firstDate : range?.from ?? "";
   const sinceFirst = Boolean(range && countFrom > range.from && p.periode !== "harian");
   const counted = range && countFrom <= today ? networkDays(countFrom, range.to < today ? range.to : today, holidaySet) : 0;
-  const target = p.periode === "harian" ? hoursPerDay : counted * hoursPerDay;
-  const pct = target > 0 ? Math.min(100, Math.round((hours / target) * 100)) : 0;
+  // Hari tidak masuk (sakit/cuti/izin) tidak dihitung: jamnya mengurangi acuan, sama dengan aturan Rekap (hari kerja x jam - cuti).
+  const leaveInCounted = range && countFrom <= today ? days.filter((d) => d.date >= countFrom && d.date <= (range.to < today ? range.to : today)).reduce((s, d) => s + d.leave, 0) : 0;
+  const base = p.periode === "harian" ? hoursPerDay : counted * hoursPerDay;
+  const target = Math.max(0, base - leaveInCounted);
+  const leaveDays = range ? inRange.filter((d) => d.leave > 0).length : 0;
+  const leaveToday = isToday && inRange.some((d) => d.leave > 0);
+  const pct = target > 0 ? Math.min(100, Math.round((hours / target) * 100)) : leaveDays > 0 ? 100 : 0;
   const daysWithWork = new Set(inRange.filter((d) => d.done > 0).map((d) => d.date)).size;
 
   const what = isToday ? "hari ini" : p.periode === "harian" && range ? `pada ${formatDateShort(range.from)}` : p.cakupan ? `dalam ${p.cakupan}` : "";
@@ -81,6 +88,7 @@ export function RingkasanPeriode({
           </div>
           <p className="note">
             {jobs} pekerjaan, {done} selesai{tertunda > 0 ? `, ${tertunda} tertunda` : ""}.
+            {leaveDays > 0 && <>{" "}{p.periode === "harian" ? (isToday ? "Hari ini ditandai tidak masuk" : "Hari itu ditandai tidak masuk") : `${leaveDays} hari ditandai tidak masuk`}: tidak dihitung sebagai hari kosong.</>}
             {p.periode !== "harian" && (
               <>
                 {" "}Ada pekerjaan selesai di {daysWithWork} dari {counted} hari kerja
@@ -89,7 +97,7 @@ export function RingkasanPeriode({
               </>
             )}
           </p>
-          {isToday && late && jobs === 0 && (
+          {isToday && late && jobs === 0 && !leaveToday && (
             <p className="banner warn" style={{ marginTop: 14 }}>
               Sudah lewat pukul 17.00 dan belum ada pekerjaan tercatat. Isi lewat “Isi pekerjaan terlewat”
               pada daftar di bawah.

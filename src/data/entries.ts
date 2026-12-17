@@ -6,6 +6,7 @@ import { canEditEntryOf, isAdmin } from "@/domain/access";
 import { checkEntryTiming } from "@/domain/entry-rules";
 import { continuations } from "@/domain/continuation";
 import { creditOverlap } from "@/domain/overlap";
+import { leaveWorkdays } from "@/domain/leave";
 import { isTestName } from "@/domain/test-account";
 import { checkEvidenceLink, linkCellError, splitLinks, viewOnlyLink } from "@/domain/evidence-file";
 import type {
@@ -182,7 +183,8 @@ export function toViews(
 ): EntryView[] {
   const byName = new Map(people.map((p) => [p.name, p]));
   const byActivity = new Map(activities.map((a) => [a.name, a]));
-  const credit = creditOverlap(entries);
+  // Hari tidak masuk (sakit/cuti/izin) berdiri sendiri: tidak ikut membagi jam dengan pekerjaan lain pada jam yang sama.
+  const credit = creditOverlap(entries.filter((e) => kindOf(byActivity.get(e.activity)?.group ?? "") !== "Tidak bekerja"));
   const replaced = continuations(entries);
   return entries.map((e) => {
     const activity = byActivity.get(e.activity);
@@ -259,8 +261,9 @@ function entryUpdates(e: Entry, row: number): RangeUpdate[] {
   ];
 }
 
-function firstFreeRow(rows: CellValue[][]): number | null {
+function firstFreeRow(rows: CellValue[][], skip?: ReadonlySet<number>): number | null {
   for (let i = 0; i < INPUT_LAST_ROW - INPUT_FIRST_ROW + 1; i++) {
+    if (skip?.has(INPUT_FIRST_ROW + i)) continue;
     const cells = rows[i];
     const empty = !cells || [0, 1, 2, 3, 4, 5, 15].every((c) => text(cells[c]) === "");
     if (empty) return INPUT_FIRST_ROW + i;
@@ -438,8 +441,80 @@ export function createManualEntry(user: SessionUser, input: EntryInput): Promise
       progress: [],
     };
     await getTransport().writeRanges(entryUpdates(entry, row));
-    await logAction(user.name, "Isi manual", entry.id, `${owner} ${input.date} ${input.activity}: ${input.reason}`);
+    await logAction(user.name, "Isi manual", entry.id, `${owner} ${input.date} ${input.activity}: ${input.reason || "(tanpa alasan)"}`);
     return { ok: true, value: entry.id };
+  });
+}
+
+export interface LeaveEntriesInput {
+  from: string;
+  to: string;
+  reason: string;
+  note: string;
+  /** Kegiatan berkelompok "0. Tidak bekerja". */
+  activity: string;
+  holidays: ReadonlySet<string>;
+  /** Hanya dipakai Admin Analyst; yang lain selalu menandai dirinya sendiri. */
+  name?: string;
+}
+
+/**
+ * Menandai hari tidak masuk (sakit/cuti/izin): satu pekerjaan "Tidak bekerja" sehari penuh (08:00 + jam kerja per hari) untuk tiap hari
+ * kerja dalam rentang yang belum ditandai. Hari itu tidak dihitung sebagai hari kosong: acuan jamnya berkurang sebesar jam ini
+ * (lihat `domain/report` dan Ringkasan). Tidak memakai pemeriksaan "jam belum terjadi" karena sehari penuh memang melewati jam sekarang.
+ * Dikembalikan: jumlah hari yang ditandai (0 bila semuanya sudah ditandai atau libur).
+ */
+export function createLeaveEntries(user: SessionUser, input: LeaveEntriesInput): Promise<Result<number>> {
+  return serialized(async () => {
+    const owner = isAdmin(user.role) && input.name ? input.name : user.name;
+    const { rows, entries } = await loadRows();
+    const master = await readMaster();
+    const person = master.people.find((p) => p.name === owner) ?? (isTestName(owner) ? master.testAccount : null);
+    if (!person) return fail("Pegawai tidak dikenal.", "name");
+    const activity = master.activities.find((a) => a.name === input.activity);
+    if (!activity || kindOf(activity.group) !== "Tidak bekerja") return fail("Kegiatan tidak dikenal.", "activity");
+
+    const groupOf = new Map(master.activities.map((a) => [a.name, a.group]));
+    const already = new Set(
+      entries.filter((e) => e.name === owner && kindOf(groupOf.get(e.activity) ?? "") === "Tidak bekerja").map((e) => e.date),
+    );
+    const dates = leaveWorkdays(input.from, input.to, input.holidays, already);
+    if (dates.length === 0) return { ok: true, value: 0 };
+
+    const start = 8 * 3600;
+    const end = start + Math.round(person.hoursPerDay * 3600);
+    const taken = new Set<number>();
+    const writes: RangeUpdate[] = [];
+    for (const date of dates) {
+      const row = firstFreeRow(rows, taken);
+      if (row === null) return fail("Input Harian di Database penuh (3.000 baris). Hubungi admin.");
+      taken.add(row);
+      const entry: Entry = {
+        id: newId(),
+        row,
+        date,
+        name: owner,
+        activity: input.activity,
+        description: input.reason,
+        startSecs: start,
+        endSecs: end,
+        hours: durationHours(start, end),
+        status: "Selesai",
+        links: [],
+        note: input.note,
+        startedAt: null,
+        endedAt: null,
+        updatedAt: stamp(),
+        correctionReason: `Tandai tidak masuk: ${input.reason}`,
+        source: "manual",
+        continuedFrom: "",
+        progress: [],
+      };
+      writes.push(...entryUpdates(entry, row));
+    }
+    await getTransport().writeRanges(writes);
+    await logAction(user.name, "Tidak masuk", owner, `${input.reason} ${dates[0]}${dates.length > 1 ? ` s.d. ${dates[dates.length - 1]}` : ""} (${dates.length} hari kerja)`);
+    return { ok: true, value: dates.length };
   });
 }
 
@@ -466,7 +541,8 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
       status: input.status,
       note: input.note,
       updatedAt: stamp(),
-      correctionReason: input.reason,
+      // Alasan boleh kosong untuk akun tertentu: alasan lama tetap tersimpan, tidak terhapus.
+      correctionReason: input.reason || entry.correctionReason,
       source: "koreksi",
       // Closing a running task by hand clears the server stamp of the end it never had.
       endedAt: input.end === null ? null : entry.endedAt,
@@ -487,7 +563,7 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
       ),
       logAction(
         user.name, "Koreksi", entry.id,
-        `${input.reason} | sebelum: ${before} | sesudah: ${input.date} ${clockLabel(input.start)}–${input.end === null ? "…" : clockLabel(input.end)} ${input.status}`,
+        `${input.reason || "(tanpa alasan)"} | sebelum: ${before} | sesudah: ${input.date} ${clockLabel(input.start)}–${input.end === null ? "…" : clockLabel(input.end)} ${input.status}`,
       ),
     ]);
     return { ok: true, value: carry };

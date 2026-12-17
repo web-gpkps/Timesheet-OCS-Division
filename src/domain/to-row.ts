@@ -1,5 +1,8 @@
 import type { EntryView } from "./types";
 
+/** Catatan asli sesi sebelumnya untuk Remarks; tidak digabung ke isian editor sesi terakhir. */
+export type SessionRemark = Pick<EntryView, "id" | "date" | "note" | "source" | "correctionReason" | "updatedAt">;
+
 /** The slice of an entry the browser needs: no row numbers, no server timestamps. */
 export function toEntryRow(e: EntryView) {
   return {
@@ -21,6 +24,7 @@ export function toEntryRow(e: EntryView) {
     correctionReason: e.correctionReason,
     updatedAt: e.updatedAt,
     progress: e.progress,
+    previousRemarks: [] as SessionRemark[],
   };
 }
 
@@ -55,5 +59,8 @@ export function toMergedRow(
   const total = all.reduce((sum, s) => sum + dur(s), 0);
   // Progress dan Bukti tersimpan di sesi tempat dikerjakan; baris gabungan harus menampilkan milik semua sesinya.
   const links = [...new Set(all.flatMap((s) => s.links))];
-  return { ...base, links, progress: chainProgress(e, before), hours: e.running ? null : total, sessions: all.map(line) };
+  const previousRemarks: SessionRemark[] = before
+    .filter((s) => s.note || ((s.source === "koreksi" || s.source === "manual") && s.correctionReason))
+    .map(({ id, date, note, source, correctionReason, updatedAt }) => ({ id, date, note, source, correctionReason, updatedAt }));
+  return { ...base, links, progress: chainProgress(e, before), previousRemarks, hours: e.running ? null : total, sessions: all.map(line) };
 }

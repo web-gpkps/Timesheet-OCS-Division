@@ -16,6 +16,7 @@ export function HistoryBoard({
   today,
   viewerName,
   canEditAll,
+  reasonOptional = false,
   editableNames,
   excelFilter,
   month,
@@ -27,6 +28,8 @@ export function HistoryBoard({
   today: string;
   viewerName: string;
   canEditAll: boolean;
+  /** Alasan Koreksi / Isi pekerjaan terlewat boleh kosong (Agatha, Melisa). */
+  reasonOptional?: boolean;
   editableNames: readonly string[];
   /** Filter Nama dan Status yang ikut ke unduhan Excel (query string). */
   excelFilter: string;
@@ -63,6 +66,7 @@ export function HistoryBoard({
           today={today}
           viewerName={viewerName}
           canEditAll={canEditAll}
+          reasonOptional={reasonOptional}
           editableNames={editableNames}
           showPerson
           showDate

@@ -18,6 +18,9 @@ export const isAdmin = (role: Role): boolean => role === "admin";
 export const canPauseWithoutNote = (user: Pick<SessionUser, "name" | "test">): boolean =>
   user.test !== true && (user.name === "Agatha Tri Daryanti" || user.name === "Melisa Zahara");
 
+/** Akun yang boleh mengosongkan "Alasan" pada Koreksi pekerjaan dan Isi pekerjaan terlewat: sama dengan jeda tanpa catatan (Agatha dan Melisa). */
+export const canSkipReason = canPauseWithoutNote;
+
 /**
  * Whose work this viewer may see.
  *  - managers: everyone;

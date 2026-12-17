@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { addProgressAction, deleteProgressAction, editProgressAction } from "@/app/actions";
 import {
@@ -12,6 +12,7 @@ import {
   type ProgressUpdate,
 } from "@/domain/progress";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, evidenceKindOf, validateEvidenceMetadata } from "@/domain/evidence-file";
+import type { SessionRemark } from "@/domain/to-row";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
 import { pastedFile } from "@/lib/paste-file";
 import { formatDateShort } from "@/lib/time";
@@ -419,17 +420,80 @@ export function ProgressDialog({
   );
 }
 
-/** Ringkas satu baris untuk tabel: batang persen terakhir dan isinya. */
-export function ProgressMini({ items, done = false }: { items: readonly ProgressUpdate[]; done?: boolean }) {
+/**
+ * Kolom Remarks ringkas secara default: progress terakhir dan cuplikan catatan.
+ * View / Hide membuka semua progress dan tulisan lengkap. Evidence ada di tombol Upload Evidence.
+ */
+export function Remarks({
+  entryDate,
+  items,
+  note,
+  extra,
+  previousRemarks = [],
+  done = false,
+}: {
+  entryDate: string;
+  items: readonly ProgressUpdate[];
+  note: string;
+  /** Tulisan pegawai lain pada baris ini, mis. "Dikoreksi: alasan" atau "Diisi manual: alasan". */
+  extra?: { label: string; text: string; title?: string } | null;
+  previousRemarks?: readonly SessionRemark[];
+  done?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const contentId = useId();
   const last = latestProgress(items);
-  if (!last) return null;
+  if (!last && !note && !extra && previousRemarks.length === 0) return <span className="sub">Belum ada</span>;
+  const visiblePrevious = expanded ? previousRemarks : !note && !extra ? previousRemarks.slice(-1) : [];
   // Pekerjaan yang sudah Selesai otomatis 100%, walau update terakhirnya lebih rendah.
-  const pct = done ? 100 : last.pct;
+  const pct = last ? (done ? 100 : last.pct) : null;
   return (
-    <div className="pmini" title={`${last.at}: ${last.text}`}>
-      <span className="pbar" aria-hidden><i style={{ width: `${pct}%` }} /></span>
-      <b>{pct}%</b>
-      <span className="sub">{clockOf(last.at)} · {last.text}</span>
+    <div className={`remarks-box${expanded ? "" : " compact"}`}>
+      {pct !== null && (
+        <div className="pmini">
+          <span className="pbar" aria-hidden><i style={{ width: `${pct}%` }} /></span>
+          <b>{pct}%</b>
+        </div>
+      )}
+      <div id={contentId} className="rem-content">
+        {last && (
+          <ol className="rem-list">
+            {(expanded ? items : [last]).map((u) => (
+              <li key={u.at} title={u.at}>
+                <span className="rem-when">
+                  {clockOf(u.at)}
+                  {dateOf(u.at) !== entryDate && <small>{formatDateShort(dateOf(u.at))}</small>}
+                </span>
+                <b className="rem-pct">{u.pct}%</b>
+                <span className="rem-text">{u.text}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {note && <div className="rem-line"><b>Catatan:</b> {note}</div>}
+        {extra && <div className="rem-line" title={extra.title}><b>{extra.label}:</b> {extra.text}</div>}
+        {visiblePrevious.map((session) => (
+          <div key={session.id} className="rem-content">
+            <span className="rem-when">Sesi sebelumnya · {formatDateShort(session.date)}</span>
+            {session.note && <div className="rem-line"><b>Catatan:</b> {session.note}</div>}
+            {(session.source === "koreksi" || session.source === "manual") && session.correctionReason && (
+              <div className="rem-line" title={session.updatedAt}>
+                <b>{session.source === "koreksi" ? "Dikoreksi" : "Diisi manual"}:</b> {session.correctionReason}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="rem-toggle no-print"
+        aria-expanded={expanded}
+        aria-controls={contentId}
+        aria-label={`${expanded ? "Hide" : "View"} remarks${items.length > 0 ? `, ${items.length} update progress` : ""}`}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        {expanded ? "Hide" : "View"}{!expanded && items.length > 1 && ` (${items.length})`}
+      </button>
     </div>
   );
 }
