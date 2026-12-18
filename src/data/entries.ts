@@ -3,6 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { cache } from "react";
 import { canEditEntryOf, isAdmin } from "@/domain/access";
+import { workHours } from "@/domain/break-time";
 import { checkEntryTiming } from "@/domain/entry-rules";
 import { continuations } from "@/domain/continuation";
 import { creditOverlap } from "@/domain/overlap";
@@ -122,6 +123,7 @@ function toEntry(cells: CellValue[], row: number): Entry | null {
     description,
     startSecs,
     endSecs,
+    // Lama kotor (selesai dikurangi mulai), sama dengan rumus Sheet. Jam istirahat dipotong di `toViews`, tempat jenis kegiatannya diketahui.
     hours: startSecs !== null && endSecs !== null ? durationHours(startSecs, endSecs) : null,
     status,
     links: splitLinks(text(cells[8])),
@@ -189,10 +191,12 @@ export function toViews(
   return entries.map((e) => {
     const activity = byActivity.get(e.activity);
     const group = activity?.group ?? "";
+    // Jam istirahat tidak terhitung di semua pekerjaan, termasuk data lama; hari tidak masuk tetap satu hari kerja penuh.
+    const net = kindOf(group) === "Tidak bekerja" || e.startSecs === null || e.endSecs === null ? e.hours : workHours(e.date, e.startSecs, e.endSecs);
     return {
       ...e,
-      hours: credit.get(e.id) ?? e.hours,
-      realHours: e.hours,
+      hours: credit.get(e.id) ?? net,
+      realHours: net,
       jabatan: byName.get(e.name)?.jabatan ?? "",
       code: activity?.code ?? "",
       group,
@@ -378,7 +382,7 @@ export function finishEntry(user: SessionUser, id: string, input: FinishInput): 
       ...entry,
       description: input.description ?? entry.description,
       endSecs: now.secs,
-      hours: durationHours(entry.startSecs, now.secs),
+      hours: workHours(entry.date, entry.startSecs, now.secs),
       status: input.status,
       note: input.note,
       endedAt: now.epoch,
@@ -426,7 +430,7 @@ export function continueAcrossMidnight(user: SessionUser, id: string): Promise<R
     const closed: Entry = {
       ...entry,
       endSecs: endOfDay,
-      hours: durationHours(entry.startSecs, endOfDay),
+      hours: workHours(entry.date, entry.startSecs, endOfDay),
       status: "Selesai",
       endedAt: closedAt,
       updatedAt: stamp(now.epoch),

@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { SelectionLink } from "./SelectionLink";
 import { continueAcrossMidnightAction, finishAction, startAction } from "@/app/actions";
+import { workHours } from "@/domain/break-time";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, evidenceKindOf, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
 import { pastedFile } from "@/lib/paste-file";
-import { durationHours, formatClock, formatDateShort, formatElapsed, formatHours, jakartaNow } from "@/lib/time";
+import { formatClock, formatDateShort, formatElapsed, formatHours, jakartaNow } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
+import { BreakNotice } from "./BreakNotice";
 import type { ProgressUpdate } from "@/domain/progress";
 import { Dialog, Field } from "./Dialog";
 import { ElapsedClock, WallClock, elapsedMs, useServerClock } from "./Elapsed";
@@ -188,7 +190,10 @@ export function TimerPanel({
 
   const startDeck = (parallel: boolean, withPlan = true) => (
     <section className={parallel ? "deck start-more" : "deck"} aria-label={parallel ? "Mulai pekerjaan lain" : "Mulai pekerjaan"}>
-      <h2>{parallel ? "Mulai pekerjaan lain" : "Mulai pekerjaan"}</h2>
+      <h2>
+        {parallel ? "Mulai pekerjaan lain" : "Mulai pekerjaan"}
+        {!parallel && <BreakNotice serverEpoch={serverEpoch} />}
+      </h2>
       {!parallel && <WallClock serverEpoch={serverEpoch} />}
       <p className="sub" style={{ marginBottom: 16 }}>
         {parallel ? "Berjalan bersamaan dengan pekerjaan yang sedang dikerjakan. Jam mulai dicatat otomatis." : "Jam mulai dicatat otomatis saat Anda menekan tombol."}
@@ -272,6 +277,7 @@ export function TimerPanel({
           <span className="pulse" aria-hidden />
           Sedang dikerjakan
           {runnings.length > 1 && <span className="run-count">{runnings.length} berjalan</span>}
+          <BreakNotice serverEpoch={serverEpoch} />
         </h2>
         {runnings.length > 1 && (
           <div ref={tabsRef} className="run-tabs no-print no-present" role="group" aria-label="Pilih pekerjaan berjalan">
@@ -376,7 +382,7 @@ export function TimerPanel({
                   }
                   setEvProgress(null);
                   // Perkiraan di klien; jam selesai yang sah dicatat server.
-                  const took = formatHours(durationHours(running.startSecs, jakartaNow(serverNow()).secs));
+                  const took = formatHours(workHours(running.date, running.startSecs, jakartaNow(serverNow()).secs));
                   finish.run(
                     () => finishAction(running.id, { status, note, description: finalText }),
                     () => { setFinishing(false); setNote(""); setStatus("Selesai"); },

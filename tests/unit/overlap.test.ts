@@ -40,4 +40,11 @@ describe("creditOverlap", () => {
     ]);
     assert.equal(c.size, 0);
   });
+
+  it("jam istirahat tidak dikreditkan pada pekerjaan yang tumpang tindih", () => {
+    // Rabu: a dan b sama-sama 11-14. Istirahat 12-13 tidak dihitung, sisa 2 jam dibagi dua.
+    const c = creditOverlap([e("a", 11, 14), e("b", 11, 14)]);
+    assert.equal(c.get("a"), 1);
+    assert.equal(c.get("b"), 1);
+  });
 });

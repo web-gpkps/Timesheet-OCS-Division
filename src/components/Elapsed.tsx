@@ -1,17 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import { breakMsBetween } from "@/domain/break-time";
 import { formatClock, formatElapsed, jakartaNow } from "@/lib/time";
 import { useServerNow } from "./use-runner";
 
-/** Lama pekerjaan berjalan, dalam ms: dari cap waktu server bila ada, kalau tidak dari jam mulai WIB. */
+/**
+ * Lama pekerjaan berjalan, dalam ms: dari cap waktu server bila ada, kalau tidak dari jam mulai WIB.
+ * Waktu di dalam jam istirahat tidak dihitung, jadi jamnya berhenti selama istirahat (lihat domain/break-time).
+ */
 export function elapsedMs(
-  running: { startedAt: number | null; startSecs: number },
+  running: { startedAt: number | null; startSecs: number; date: string },
   nowEpoch: number,
 ): number {
-  return running.startedAt !== null
+  const startEpoch = running.startedAt ?? Date.parse(`${running.date}T00:00:00+07:00`) + running.startSecs * 1000;
+  const gross = running.startedAt !== null
     ? nowEpoch - running.startedAt
     : Math.max(0, (jakartaNow(nowEpoch).secs - running.startSecs) * 1000);
+  return Math.max(0, gross - breakMsBetween(startEpoch, nowEpoch));
 }
 
 /**
@@ -24,7 +30,7 @@ export function ElapsedClock({
   stale,
 }: {
   serverEpoch: number;
-  running: { startedAt: number | null; startSecs: number };
+  running: { startedAt: number | null; startSecs: number; date: string };
   stale: boolean;
 }) {
   const now = useServerNow(serverEpoch);
