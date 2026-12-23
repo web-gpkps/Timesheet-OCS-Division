@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { toMergedRow } from "../../src/domain/to-row";
+import { remarkLines, sessionRemarks, toMergedRow } from "../../src/domain/to-row";
 import type { EntryView } from "../../src/domain/types";
 
 const view = (over: Partial<EntryView>): EntryView =>
@@ -51,5 +51,32 @@ describe("toMergedRow: progress dan bukti ikut semua sesi", () => {
       id: "a", date: "2026-12-13", note: "Menunggu balasan", source: "koreksi",
       correctionReason: "Jam selesai diperbaiki", updatedAt: "2026-12-13 10:00:00",
     }]);
+  });
+});
+
+describe("remarkLines: tulisan sesi sebelumnya ikut daftar Update progress", () => {
+  const remark = (over: Record<string, unknown>) => ({ id: "s", date: "2026-12-22", note: "", source: "timer", correctionReason: "", updatedAt: "2026-12-23 02:24:39", ...over });
+
+  it("catatan Tunda/Selesai dan alasan koreksi menjadi baris berlabel, sesi kosong dilewati", () => {
+    const lines = remarkLines([
+      remark({ id: "a", note: "chat BOT di WA sudah aktif" }),
+      remark({ id: "b" }),
+      remark({ id: "c", source: "koreksi", correctionReason: "salah jam", note: "" }),
+      remark({ id: "d", source: "manual", correctionReason: "lupa input", note: "selesai" }),
+    ] as never);
+    assert.deepEqual(lines.map((l) => [l.key, l.label]), [["a:note", "Catatan"], ["c:reason", "Dikoreksi"], ["d:note", "Catatan"], ["d:reason", "Diisi manual"]]);
+    assert.equal(lines[0]!.at, "2026-12-23 02:24:39");
+  });
+
+  it("data lama tanpa waktu memakai tanggal sesinya; tanpa sesi sebelumnya tidak ada baris", () => {
+    assert.equal(remarkLines([remark({ note: "x", updatedAt: "" })] as never)[0]!.at, "2026-12-22 00:00:00");
+    assert.deepEqual(remarkLines(undefined), []);
+  });
+
+  it("sessionRemarks memakai aturan yang sama dengan baris gabungan", () => {
+    const a = view({ id: "a", note: "catatan lama", status: "Tertunda" });
+    const b = view({ id: "b", running: true, endSecs: null, continuedFrom: "a" } as Partial<EntryView>);
+    assert.equal(sessionRemarks([a]).length, 1);
+    assert.equal(toMergedRow(b, [a], fmt, (d) => d).previousRemarks.length, 1);
   });
 });

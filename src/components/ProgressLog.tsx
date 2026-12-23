@@ -12,7 +12,7 @@ import {
   type ProgressUpdate,
 } from "@/domain/progress";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, evidenceKindOf, validateEvidenceMetadata } from "@/domain/evidence-file";
-import type { SessionRemark } from "@/domain/to-row";
+import { remarkLines, type SessionRemark } from "@/domain/to-row";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
 import { pastedFile } from "@/lib/paste-file";
 import { formatDateShort } from "@/lib/time";
@@ -264,6 +264,7 @@ export function ProgressLog({
   entryId,
   entryDate,
   items,
+  previous,
   canAdd,
   canChange,
   full = false,
@@ -272,6 +273,8 @@ export function ProgressLog({
   entryId: string;
   entryDate: string;
   items: readonly ProgressUpdate[];
+  /** Catatan dan alasan koreksi sesi-sesi sebelumnya (pekerjaan yang dilanjutkan); tampil di daftar bersama update progress. */
+  previous?: readonly SessionRemark[];
   /** Hanya selama pekerjaan masih berjalan. */
   canAdd: boolean;
   canChange: boolean;
@@ -288,14 +291,19 @@ export function ProgressLog({
   const evidenceItem = items.find((u) => u.at === evidenceAt) ?? null;
   const viewItem = items.find((u) => u.at === viewAt) ?? null;
   const last = latestProgress(items);
-  const newest = [...items].reverse();
+  const notes = remarkLines(previous);
+  // Satu daftar menurut waktu (terbaru di atas): update progress semua sesi dan tulisan sesi sebelumnya.
+  const timeline = [
+    ...items.map((u) => ({ at: u.at, progress: u, note: null as (typeof notes)[number] | null })),
+    ...notes.map((n) => ({ at: n.at, progress: null as ProgressUpdate | null, note: n })),
+  ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 
   return (
     <div className={full ? "prog full" : "prog"}>
       <div className="prog-head">
         <h3>Update progress</h3>
         <span className="note">
-          {last ? `${items.length} update, terakhir ${last.pct}%` : "Belum ada update"}
+          {last ? `${items.length} update, terakhir ${last.pct}%` : notes.length > 0 ? `${notes.length} catatan sesi sebelumnya` : "Belum ada update"}
         </span>
       </div>
 
@@ -331,18 +339,31 @@ export function ProgressLog({
         />
       )}
 
-      {newest.length > 0 && (
+      {timeline.length > 0 && (
         <ol className="plist">
-          {newest.map((u) => (
-            <Item key={u.at} entryId={u.owner ?? entryId} entryDate={entryDate} item={u}
-              canChange={canChange}
-              onEvidence={() => setEvidenceAt(u.at)}
-              onView={full ? undefined : () => setViewAt(u.at)}
-            />
-          ))}
+          {timeline.map(({ progress: u, note: n }) =>
+            u ? (
+              <Item key={u.at} entryId={u.owner ?? entryId} entryDate={entryDate} item={u}
+                canChange={canChange}
+                onEvidence={() => setEvidenceAt(u.at)}
+                onView={full ? undefined : () => setViewAt(u.at)}
+              />
+            ) : n ? (
+              <li key={n.key} className="pnote">
+                <div className="pline">
+                  <span className="when" title={n.at}>
+                    <b>{clockOf(n.at)}</b>
+                    {dateOf(n.at) !== entryDate && <small>{formatDateShort(dateOf(n.at))}</small>}
+                  </span>
+                  <span className="plabel">{n.label}</span>
+                  <span className="ptext" title={n.text}>{n.text}</span>
+                </div>
+              </li>
+            ) : null,
+          )}
         </ol>
       )}
-      {!canAdd && newest.length === 0 && <p className="note">Tidak ada update progress untuk pekerjaan ini.</p>}
+      {!canAdd && timeline.length === 0 && <p className="note">Tidak ada update progress untuk pekerjaan ini.</p>}
 
       {/* Di luar panel hijau supaya gaya panel jam tidak ikut mewarnai jendela ini. */}
       {viewItem &&
@@ -393,7 +414,7 @@ export function ProgressDialog({
   today,
   onClose,
 }: {
-  entry: { id: string; date: string; activity: string; description: string; running: boolean; progress: readonly ProgressUpdate[] } | null;
+  entry: { id: string; date: string; activity: string; description: string; running: boolean; progress: readonly ProgressUpdate[]; previousRemarks?: readonly SessionRemark[] } | null;
   canChange: boolean;
   today: string;
   onClose: () => void;
@@ -411,6 +432,7 @@ export function ProgressDialog({
           entryId={entry.id}
           entryDate={entry.date}
           items={entry.progress}
+          previous={entry.previousRemarks}
           canAdd={canChange && entry.running && entry.date === today}
           canChange={canChange}
           full

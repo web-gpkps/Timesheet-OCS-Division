@@ -15,6 +15,7 @@ import { Dialog, Field } from "./Dialog";
 import { ElapsedClock, WallClock, elapsedMs, useServerClock } from "./Elapsed";
 import { EditTextDialog } from "./EntryDialogs";
 import { FileDrop } from "./FileDrop";
+import type { SessionRemark } from "@/domain/to-row";
 import { ProgressLog } from "./ProgressLog";
 import { AddTodoDialog, TodoList, waitingTodos, type TodoItem } from "./TodoPanel";
 import { useRunner } from "./use-runner";
@@ -27,6 +28,7 @@ export interface RunningInfo {
   startSecs: number;
   startedAt: number | null;
   progress: readonly ProgressUpdate[];
+  previousRemarks?: readonly SessionRemark[];
 }
 
 /**
@@ -305,7 +307,7 @@ export function TimerPanel({
         </p>
 
         {!stale && (
-          <ProgressLog entryId={running.id} entryDate={running.date} items={running.progress} canAdd canChange title={`${running.activity}: ${running.description}`} />
+          <ProgressLog entryId={running.id} entryDate={running.date} items={running.progress} previous={running.previousRemarks} canAdd canChange title={`${running.activity}: ${running.description}`} />
         )}
 
         {stale ? (

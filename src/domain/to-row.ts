@@ -35,6 +35,35 @@ export function chainProgress(e: EntryView, before: readonly EntryView[] | undef
   return [...older, ...e.progress].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
+/** Catatan dan alasan koreksi dari sesi-sesi sebelumnya (terlama dulu); sesi tanpa tulisan dilewati. */
+export function sessionRemarks(before: readonly EntryView[] | undefined): SessionRemark[] {
+  return (before ?? [])
+    .filter((s) => s.note || ((s.source === "koreksi" || s.source === "manual") && s.correctionReason))
+    .map(({ id, date, note, source, correctionReason, updatedAt }) => ({ id, date, note, source, correctionReason, updatedAt }));
+}
+
+/** Satu tulisan sesi sebelumnya yang ikut tampil di daftar Update progress (tanpa persen, tidak bisa diubah dari sesi ini). */
+export interface RemarkLine {
+  key: string;
+  /** Waktu tulisan (format sama dengan update progress); kosong bila data lama tidak mencatatnya. */
+  at: string;
+  label: string;
+  text: string;
+}
+
+/** Catatan Tunda/Selesai dan alasan Koreksi/Isi manual tiap sesi sebelumnya, sebagai baris untuk daftar Update progress. */
+export function remarkLines(previous: readonly SessionRemark[] | undefined): RemarkLine[] {
+  const out: RemarkLine[] = [];
+  for (const s of previous ?? []) {
+    const at = s.updatedAt || `${s.date} 00:00:00`;
+    if (s.note) out.push({ key: `${s.id}:note`, at, label: "Catatan", text: s.note });
+    if ((s.source === "koreksi" || s.source === "manual") && s.correctionReason) {
+      out.push({ key: `${s.id}:reason`, at, label: s.source === "koreksi" ? "Dikoreksi" : "Diisi manual", text: s.correctionReason });
+    }
+  }
+  return out;
+}
+
 const clock = (secs: number): string => `${String(Math.floor(secs / 3600)).padStart(2, "0")}:${String(Math.floor((secs % 3600) / 60)).padStart(2, "0")}`;
 
 /**
@@ -59,8 +88,6 @@ export function toMergedRow(
   const total = all.reduce((sum, s) => sum + dur(s), 0);
   // Progress dan Bukti tersimpan di sesi tempat dikerjakan; baris gabungan harus menampilkan milik semua sesinya.
   const links = [...new Set(all.flatMap((s) => s.links))];
-  const previousRemarks: SessionRemark[] = before
-    .filter((s) => s.note || ((s.source === "koreksi" || s.source === "manual") && s.correctionReason))
-    .map(({ id, date, note, source, correctionReason, updatedAt }) => ({ id, date, note, source, correctionReason, updatedAt }));
+  const previousRemarks = sessionRemarks(before);
   return { ...base, links, progress: chainProgress(e, before), previousRemarks, hours: e.running ? null : total, sessions: all.map(line) };
 }
