@@ -53,6 +53,19 @@ export function continuations(entries: readonly SessionLike[]): Map<string, stri
   return out;
 }
 
+/** Semua sesi satu pekerjaan (sebelum dan sesudah sesi ini, lewat Teruskan/Lanjutkan task), termasuk sesi `id` sendiri. */
+export function chainIds(entries: readonly SessionLike[], id: string): string[] {
+  const adjacent = new Map<string, string[]>();
+  const link = (a: string, b: string): void => { adjacent.set(a, [...(adjacent.get(a) ?? []), b]); };
+  for (const [parent, child] of continuations(entries)) { link(parent, child); link(child, parent); }
+  const seen = new Set<string>([id]);
+  const queue = [id];
+  for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
+    for (const next of adjacent.get(at) ?? []) if (!seen.has(next)) { seen.add(next); queue.push(next); }
+  }
+  return [...seen];
+}
+
 /**
  * Rantai sesi: id sesi TERAKHIR -> sesi-sesi sebelumnya (dari yang terlama). Sesi yang digantikan tidak punya entri sendiri.
  * Dipakai untuk menampilkan satu pekerjaan sebagai satu baris dengan rincian jam tiap sesi.

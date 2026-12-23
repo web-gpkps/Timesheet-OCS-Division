@@ -5,7 +5,7 @@ import { cache } from "react";
 import { canEditEntryOf, isAdmin } from "@/domain/access";
 import { workHours } from "@/domain/break-time";
 import { checkEntryTiming } from "@/domain/entry-rules";
-import { continuations } from "@/domain/continuation";
+import { chainIds, continuations } from "@/domain/continuation";
 import { creditOverlap } from "@/domain/overlap";
 import { leaveWorkdays } from "@/domain/leave";
 import { isTestName } from "@/domain/test-account";
@@ -611,6 +611,10 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
       endedAt: input.end === null ? null : entry.endedAt,
     };
     await getTransport().writeRanges(entryUpdates(updated, entry.row));
+    // Koreksi yang mengganti kegiatan/uraian berlaku untuk semua sesi pekerjaan yang sama (lihat `retitleChain`).
+    if (entry.activity !== updated.activity || entry.description !== updated.description) {
+      await retitleChain(entries, entry, updated.activity, updated.description);
+    }
     let carry = false;
     // Koreksi boleh mengubah kegiatan/uraian: rencana terkait ikut berubah.
     const sync = entry.activity !== updated.activity || entry.description !== updated.description
@@ -634,6 +638,28 @@ export function updateEntry(user: SessionUser, id: string, input: EntryInput): P
 }
 
 /**
+ * Satu pekerjaan yang dilanjutkan punya beberapa sesi (baris). Judul dan keterangan yang diubah lewat Edit atau Koreksi berlaku untuk
+ * seluruh sesinya, supaya garis waktu, riwayat, dan laporan tidak menampilkan dua nama untuk pekerjaan yang sama. Jam, status, bukti,
+ * dan progress sesi lain tidak disentuh. Dikembalikan: id sesi lain yang ikut berubah.
+ */
+async function retitleChain(entries: Entry[], entry: Entry, activity: string, description: string): Promise<string[]> {
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const others = chainIds(entries, entry.id)
+    .filter((id) => id !== entry.id)
+    .map((id) => byId.get(id))
+    .filter((e): e is Entry => e !== undefined && (e.activity !== activity || e.description !== description));
+  if (others.length === 0) return [];
+  await getTransport().writeRanges(
+    others.flatMap((e) => [
+      { range: `'${TAB.input}'!C${e.row}:D${e.row}`, values: [[activity, description]] },
+      { range: `'${TAB.input}'!S${e.row}`, values: [[stamp()]] },
+    ]),
+  );
+  await Promise.all(others.map((e) => syncTodoText(e.id, activity, description)));
+  return others.map((e) => e.id);
+}
+
+/**
  * Edit ringan: hanya judul (kegiatan) dan keterangan (uraian) yang berubah. Jam, status, bukti, dan progress tidak disentuh, dan baris
  * tidak ditandai "Dikoreksi", jadi tidak perlu alasan. Perubahan tetap tercatat di Log (sebelum dan sesudah).
  */
@@ -644,8 +670,9 @@ export function editEntryText(user: SessionUser, id: string, input: { activity: 
     if (!entry) return fail("Pekerjaan tidak ditemukan.");
     if (!canEditEntryOf(user, entry.name)) return fail("Anda tidak boleh mengubah pekerjaan orang lain.");
     if (entry.activity === input.activity && entry.description === input.description) {
-      // Tidak ada perubahan pada pekerjaan; tetap samakan rencana terkait bila sebelumnya tertinggal.
+      // Tidak ada perubahan pada pekerjaan; tetap samakan rencana terkait dan sesi lain pekerjaan ini bila sebelumnya tertinggal.
       await syncTodoText(entry.id, input.activity, input.description);
+      await retitleChain(entries, entry, input.activity, input.description);
       return { ok: true, value: undefined };
     }
     const cell = (col: string) => `'${TAB.input}'!${col}${entry.row}`;
@@ -653,11 +680,13 @@ export function editEntryText(user: SessionUser, id: string, input: { activity: 
       { range: `${cell("C")}:D${entry.row}`, values: [[input.activity, input.description]] },
       { range: cell("S"), values: [[stamp()]] },
     ]);
+    const alsoChanged = await retitleChain(entries, entry, input.activity, input.description);
     await alongsideLog([
       syncTodoText(entry.id, input.activity, input.description),
       logAction(
         user.name, "Edit", entry.id,
-        `sebelum: “${entry.activity}” “${entry.description}” | sesudah: “${input.activity}” “${input.description}”`,
+        `sebelum: “${entry.activity}” “${entry.description}” | sesudah: “${input.activity}” “${input.description}”` +
+          (alsoChanged.length > 0 ? ` | ikut berubah di sesi lain: ${alsoChanged.length}` : ""),
       ),
     ]);
     return { ok: true, value: undefined };

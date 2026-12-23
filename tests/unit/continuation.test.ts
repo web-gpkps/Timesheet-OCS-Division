@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { continuations, sessionChains, type SessionLike } from "../../src/domain/continuation";
+import { chainIds, continuations, sessionChains, type SessionLike } from "../../src/domain/continuation";
 
 const h = (n: number) => n * 3600;
 let n = 0;
@@ -78,5 +78,17 @@ describe("continuations", () => {
     assert.equal(continuations([a, longer]).get("a"), "l");
     const a3 = s({ id: "a3", description: "Lain", startSecs: h(12), endSecs: h(13) });
     assert.equal(continuations([a, a3]).size, 0);
+  });
+});
+
+describe("chainIds", () => {
+  it("mengumpulkan semua sesi satu pekerjaan, sebelum dan sesudah sesi yang diminta, tanpa pekerjaan lain", () => {
+    const a = s({ id: "a", status: "Tertunda" });
+    const b = s({ id: "b", status: "Tertunda", continuedFrom: "a", startSecs: h(10), endSecs: h(11) });
+    const c = s({ id: "c", continuedFrom: "b", startSecs: h(12), endSecs: h(13) });
+    const other = s({ id: "x", activity: "Lain", description: "Tugas X" });
+    assert.deepEqual(chainIds([a, b, c, other], "c").sort(), ["a", "b", "c"]);
+    assert.deepEqual(chainIds([a, b, c, other], "a").sort(), ["a", "b", "c"]);
+    assert.deepEqual(chainIds([a, b, c, other], "x"), ["x"]);
   });
 });
