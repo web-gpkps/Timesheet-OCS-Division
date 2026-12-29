@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { breakLabel, breakMsBetween, breakWindow, breakSecsWithin, inBreak, workHours } from "../../src/domain/break-time";
+import { breakLabel, breakMsBetween, breakWindow, breakSecsWithin, inBreak, spansAroundBreak, workHours } from "../../src/domain/break-time";
 
 const h = (hh: number, mm = 0) => hh * 3600 + mm * 60;
 // 2026-12-17 Kamis, 2026-12-18 Jumat, 2026-12-19 Sabtu, 2026-12-21 Senin
@@ -45,4 +45,20 @@ test("jam berjalan: istirahat dikurangi dari lama sebenarnya", () => {
   // dua hari: Senin 10:00 -> Selasa 14:00 = istirahat Senin 1 j + Selasa 1 j
   assert.equal(breakMsBetween(at("2026-12-21", 10), at("2026-12-22", 14)), 2 * 3600_000);
   assert.equal(breakMsBetween(at("2026-12-21", 15), at("2026-12-21", 10)), 0);
+});
+
+test("garis waktu: pekerjaan melewati istirahat terputus dua (Rabu 12.00-13.00)", () => {
+  assert.deepEqual(spansAroundBreak("2026-12-23", h(9), h(15)), [[h(9), h(12)], [h(13), h(15)]]);
+});
+
+test("garis waktu: Jumat 11.30-13.30; mulai di dalam istirahat dipotong depan; berakhir di dalam dipotong belakang", () => {
+  assert.deepEqual(spansAroundBreak("2026-12-25", h(10), h(14)), [[h(10), h(11, 30)], [h(13, 30), h(14)]]);
+  assert.deepEqual(spansAroundBreak("2026-12-23", h(12, 10), h(14)), [[h(13), h(14)]]);
+  assert.deepEqual(spansAroundBreak("2026-12-23", h(9), h(12, 30)), [[h(9), h(12)]]);
+});
+
+test("garis waktu: di luar istirahat, seluruhnya di dalam istirahat, dan akhir pekan tetap utuh", () => {
+  assert.deepEqual(spansAroundBreak("2026-12-23", h(8), h(11)), [[h(8), h(11)]]);
+  assert.deepEqual(spansAroundBreak("2026-12-23", h(12, 10), h(12, 30)), [[h(12, 10), h(12, 30)]]);
+  assert.deepEqual(spansAroundBreak("2026-12-26", h(9), h(15)), [[h(9), h(15)]]);
 });

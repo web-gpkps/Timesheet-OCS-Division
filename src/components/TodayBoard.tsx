@@ -135,7 +135,7 @@ export function TodayBoard({
       label="Garis waktu"
       id="tl-body"
     >
-      <Ribbon lanes={lanes} serverEpoch={serverEpoch} isToday viewerName={viewerName} />
+      <Ribbon lanes={lanes} serverEpoch={serverEpoch} isToday date={today} viewerName={viewerName} />
     </MobileCollapse>
   );
 

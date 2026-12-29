@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { breakWindow, spansAroundBreak } from "@/domain/break-time";
 import { shortNames } from "@/lib/names";
 import { formatClock, formatHours, jakartaNow } from "@/lib/time";
 import { useServerNow } from "./use-runner";
@@ -40,11 +41,14 @@ export function Ribbon({
   lanes,
   serverEpoch,
   isToday,
+  date,
   viewerName,
 }: {
   lanes: readonly RibbonLane[];
   serverEpoch: number;
   isToday: boolean;
+  /** Tanggal yang digambar; menentukan jam istirahatnya (Senin-Kamis 12.00-13.00, Jumat 11.30-13.30). */
+  date: string;
   /** Lajur milik penampil diberi tanda "(Anda)". */
   viewerName: string;
 }) {
@@ -70,10 +74,15 @@ export function Ribbon({
   const pct = (secs: number) => `${(Math.min(Math.max(secs - from * 3600, 0), span) / span) * 100}%`;
   const endOf = (s: RibbonSegment) =>
     s.endSecs === null ? Math.max(nowSecs, s.startSecs + 60) : s.endSecs < s.startSecs ? DAY : s.endSecs;
+  // Khusus tampilan: pekerjaan yang melewati jam istirahat digambar terputus (jeda di rentang istirahat). Data dan jamnya tidak berubah;
+  // jam istirahat sudah tidak dihitung di lama kerja. Hari tidak masuk tetap utuh, begitu juga pekerjaan yang seluruhnya jatuh di istirahat.
+  const rest = breakWindow(date);
+  const piecesOf = (s: RibbonSegment): [number, number][] =>
+    s.kind === "Tidak bekerja" ? [[s.startSecs, endOf(s)]] : spansAroundBreak(date, s.startSecs, endOf(s));
   const detail = (s: RibbonSegment) =>
     `${s.activity}: ${s.description}. ${formatClock(s.startSecs)}–${s.endSecs === null ? "berjalan" : formatClock(s.endSecs)}${
       s.endSecs === null ? "" : `, ${formatHours((endOf(s) - s.startSecs) / 3600)}`
-    }. ${s.running ? "Sedang berjalan" : KIND_LABEL[s.kind]}.`;
+    }. ${s.running ? "Sedang berjalan" : KIND_LABEL[s.kind]}.${piecesOf(s).length > 1 || (rest && s.kind !== "Tidak bekerja" && endOf(s) > rest.start && s.startSecs < rest.end) ? " Jam istirahat tidak dihitung." : ""}`;
   const pickedLane = lanes.find((l) => l.segments.some((s) => s.id === picked));
   const pickedSeg = pickedLane?.segments.find((s) => s.id === picked);
   const step = cols > 14 ? 2 : 1;
@@ -107,23 +116,26 @@ export function Ribbon({
                 {Array.from({ length: cols - 1 }, (_, i) => (
                   <span key={i} className="gl" style={{ left: `${((i + 1) / cols) * 100}%` }} aria-hidden />
                 ))}
-                {lane.segments.map((s) => {
-                  const left = pct(s.startSecs);
-                  const width = `calc(${pct(endOf(s))} - ${left})`;
+                {lane.segments.flatMap((s) => {
                   const cls = s.running ? "run" : s.kind === "Di luar rencana" ? "adhoc" : s.kind === "Tidak bekerja" ? "leave" : "";
-                  return (
-                    <button
-                      type="button"
-                      key={s.id}
-                      className={`seg ${cls}${picked === s.id ? " picked" : ""}`}
-                      style={{ left, width }}
-                      aria-label={detail(s)}
-                      onFocus={() => setPicked(s.id)}
-                      onClick={() => setPicked(s.id)}
-                    >
-                      {s.activity}
-                    </button>
-                  );
+                  return piecesOf(s).map(([from, until], i) => {
+                    const left = pct(from);
+                    const width = `calc(${pct(until)} - ${left})`;
+                    return (
+                      <button
+                        type="button"
+                        key={`${s.id}:${i}`}
+                        className={`seg ${cls}${picked === s.id ? " picked" : ""}`}
+                        style={{ left, width }}
+                        // Potongan sesudah jeda hanya gambar: satu blok tetap satu tombol bagi pembaca layar dan papan ketik.
+                        {...(i === 0 ? { "aria-label": detail(s) } : { "aria-hidden": true, tabIndex: -1 })}
+                        onFocus={() => setPicked(s.id)}
+                        onClick={() => setPicked(s.id)}
+                      >
+                        {s.activity}
+                      </button>
+                    );
+                  });
                 })}
                 {isToday && nowSecs >= from * 3600 && nowSecs <= to * 3600 && (
                   <span className="now" style={{ left: pct(nowSecs) }} aria-hidden />

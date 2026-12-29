@@ -48,6 +48,19 @@ export function breakSecsWithin(date: string, startSecs: number, endSecs: number
   return Math.max(0, Math.min(to, win.end) - Math.max(startSecs, win.start));
 }
 
+/**
+ * Potongan yang digambar di garis waktu untuk pekerjaan `a`–`b` (detik): terputus di rentang jam istirahat. Hanya untuk tampilan.
+ * Pekerjaan di luar atau seluruhnya di dalam jam istirahat tidak dipotong (tetap utuh supaya tidak hilang dari garis waktu).
+ */
+export function spansAroundBreak(date: string, a: number, b: number): [number, number][] {
+  const win = breakWindow(date);
+  if (!win || b <= win.start || a >= win.end) return [[a, b]];
+  const out: [number, number][] = [];
+  if (a < win.start) out.push([a, win.start]);
+  if (b > win.end) out.push([win.end, b]);
+  return out.length > 0 ? out : [[a, b]];
+}
+
 /** Jam kerja (2 desimal): lama mulai sampai selesai dikurangi jam istirahat yang terlewati. */
 export function workHours(date: string, startSecs: number, endSecs: number): number {
   const span = (((endSecs - startSecs) % 86_400) + 86_400) % 86_400;
