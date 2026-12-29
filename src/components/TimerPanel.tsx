@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { SelectionLink } from "./SelectionLink";
 import { continueAcrossMidnightAction, finishAction, startAction } from "@/app/actions";
 import { workHours } from "@/domain/break-time";
+import { adhocHolder } from "@/domain/adhoc";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, evidenceKindOf, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
 import { pastedFile } from "@/lib/paste-file";
@@ -89,8 +90,7 @@ export function TimerPanel({
   const pickedPlan = todos.find((t) => t.id === pickedPlanId && t.status === "Belum") ?? null;
   // Memilih pekerjaan berjalan lain (chip, kartu, tabel) melepas pilihan rencana.
   useEffect(() => { setPickedPlanId(null); }, [shownId]);
-  const adhoc = activities.filter((a) => a.group.startsWith("9"));
-  const adhocActivity = (adhoc.find((a) => a.code === "X04") ?? adhoc[0])?.name ?? "";
+  const adhocActivity = adhocHolder(activities);
   const [finishing, setFinishing] = useState(false);
   const [status, setStatus] = useState<"Selesai" | "Tertunda">("Selesai");
   const [note, setNote] = useState("");

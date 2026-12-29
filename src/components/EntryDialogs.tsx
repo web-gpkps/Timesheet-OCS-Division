@@ -12,6 +12,7 @@ import {
   updateEntryAction,
 } from "@/app/actions";
 import type { ProgressUpdate } from "@/domain/progress";
+import { adhocHolder } from "@/domain/adhoc";
 import type { SessionRemark } from "@/domain/to-row";
 import { DOCUMENT_ACCEPT, PHOTO_ACCEPT, validateEvidenceMetadata, type EvidenceKind } from "@/domain/evidence-file";
 import { uploadEvidence } from "@/lib/evidence-upload-client";
@@ -115,8 +116,7 @@ export function EntryEditor({
   const [reason, setReason] = useState("");
   // Hanya saat mengisi baru: judul yang diketik di menu Kegiatan dan tidak ada di daftar (dicatat di kegiatan penampung kelompok 9).
   const [title, setTitle] = useState("");
-  const adhoc = activities.filter((a) => a.group.startsWith("9"));
-  const adhocActivity = (adhoc.find((a) => a.code === "X04") ?? adhoc[0])?.name ?? "";
+  const adhocActivity = adhocHolder(activities);
   const typed = !entry && title !== "";
   const body = useRef<HTMLDivElement>(null);
 
@@ -297,8 +297,7 @@ export function EditTextDialog({
   const [activity, setActivity] = useState("");
   const [description, setDescription] = useState("");
   const [title, setTitle] = useState("");
-  const adhoc = activities.filter((a) => a.group.startsWith("9"));
-  const adhocActivity = (adhoc.find((a) => a.code === "X04") ?? adhoc[0])?.name ?? "";
+  const adhocActivity = adhocHolder(activities);
   const custom = title !== "";
 
   useEffect(() => {

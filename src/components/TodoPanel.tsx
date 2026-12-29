@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { addAndStartTodoAction, addTodoAction, cancelTodoAction, startAction } from "@/app/actions";
 import { orderTodos } from "@/domain/todo-order";
+import { adhocHolder } from "@/domain/adhoc";
 import { MAX_PLAN_DAYS_AHEAD } from "@/domain/validate";
 import { addDays, formatDateShort } from "@/lib/time";
 import { ActivitySelect, type ActivityOption } from "./ActivitySelect";
@@ -270,8 +271,7 @@ export function AddTodoDialog({
   const [forDate, setForDate] = useState(today);
   // Judul yang diketik di menu Kegiatan dan tidak ada di daftar: masuk rencana di luar agenda lewat satu kegiatan penampung di kelompok 9.
   const [title, setTitle] = useState("");
-  const adhoc = activities.filter((a) => a.group.startsWith("9"));
-  const adhocActivity = (adhoc.find((a) => a.code === "X04") ?? adhoc[0])?.name ?? "";
+  const adhocActivity = adhocHolder(activities);
   const custom = title !== "";
 
   const payload = custom
